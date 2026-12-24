@@ -1,0 +1,273 @@
+import AppKit
+import CrewCore
+import SwiftUI
+
+/// 설정 창에서 고치는 중인 내용. 저장을 누르기 전에는 직원에게 적용하지 않습니다.
+@MainActor
+@Observable
+final class SettingsModel {
+    static let commonID = "common"
+
+    let crew: Crew
+    var selected = Employee.founders[0].id
+    var profiles: [String: StaffSettings.Profile] = [:]
+    var common = ""
+    var saveError: String?
+
+    init(crew: Crew) {
+        self.crew = crew
+        reload()
+    }
+
+    /// 저장된 내용으로 되돌리기
+    func reload() {
+        for founder in Employee.founders { profiles[founder.id] = crew.settings.profile(of: founder) }
+        common = crew.settings.common
+        saveError = nil
+    }
+
+    func isEdited(_ id: String) -> Bool {
+        guard let founder = Employee.founders.first(where: { $0.id == id }) else { return common != crew.settings.common }
+        return profiles[id] != crew.settings.profile(of: founder)
+    }
+
+    var hasEdits: Bool { Employee.founders.contains { isEdited($0.id) } || isEdited(Self.commonID) }
+
+    func problem(_ id: String) -> String? {
+        id == Self.commonID ? StaffSettings.problem(instructions: common) : profiles[id]?.problem
+    }
+
+    /// 처음으로 저장할 수 없는 항목
+    private var blocked: String? {
+        (Employee.founders.map(\.id) + [Self.commonID]).first { problem($0) != nil }
+    }
+
+    @discardableResult
+    func save() -> Bool {
+        if let blocked {
+            selected = blocked
+            return false
+        }
+        var next = crew.settings
+        for founder in Employee.founders { if let profile = profiles[founder.id] { next.set(profile, for: founder) } }
+        next.setCommon(common)
+        do {
+            try crew.save(next)
+            reload()
+            return true
+        } catch {
+            saveError = "저장하지 못했어요: \(error.localizedDescription)"
+            return false
+        }
+    }
+
+    func isDefault(_ id: String) -> Bool {
+        guard let founder = Employee.founders.first(where: { $0.id == id }) else { return common == Employee.defaultCommon }
+        return profiles[id] == StaffSettings.Profile(founder)
+    }
+
+    /// 처음 상태를 입력칸에 채움 (저장해야 적용)
+    func fillDefault(_ id: String) {
+        if let founder = Employee.founders.first(where: { $0.id == id }) {
+            profiles[id] = StaffSettings.Profile(founder)
+        } else {
+            common = Employee.defaultCommon
+        }
+    }
+}
+
+@MainActor
+final class SettingsWindow: NSObject, NSWindowDelegate {
+    private let window: NSWindow
+    let model: SettingsModel
+
+    init(crew: Crew) {
+        model = SettingsModel(crew: crew)
+        window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 720, height: 560), styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered, defer: true)
+        super.init()
+        window.title = "Desk Crew 설정"
+        window.isReleasedWhenClosed = false
+        window.contentMinSize = CGSize(width: 620, height: 460)
+        window.contentView = NSHostingView(rootView: SettingsView(model: model))
+        window.delegate = self
+        window.center()
+        window.setFrameAutosaveName("settings")
+    }
+
+    /// 자체 점검용
+    var content: NSView? { window.contentView }
+
+    func open(_ id: String?) {
+        if let id { model.selected = id }
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// 저장하지 않은 내용이 있으면 묻습니다. 닫거나 종료해도 되면 true.
+    func confirmDiscard() -> Bool {
+        guard model.hasEdits else { return true }
+        NSApp.activate()
+        let alert = NSAlert()
+        alert.messageText = "고친 내용을 저장할까요?"
+        alert.informativeText = "저장하지 않으면 고친 내용이 사라져요."
+        alert.addButton(withTitle: "저장")
+        alert.addButton(withTitle: "취소")
+        alert.addButton(withTitle: "저장 안 함").hasDestructiveAction = true
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            if model.save() { return true }
+            open(nil)  // 저장할 수 없는 항목을 보여 줌
+            return false
+        case .alertThirdButtonReturn:
+            model.reload()
+            return true
+        default:
+            return false
+        }
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool { confirmDiscard() }
+}
+
+struct SettingsView: View {
+    @Bindable var model: SettingsModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                sidebar
+                Divider()
+                Group {
+                    if model.selected == SettingsModel.commonID { commonForm } else { employeeForm }
+                }
+                .padding(18)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .id(model.selected)
+            }
+            Divider()
+            footer
+        }
+    }
+
+    private var sidebar: some View {
+        VStack(spacing: 4) {
+            ForEach(model.crew.conversations) { conversation in
+                SidebarRow(title: conversation.employee.name, detail: conversation.employee.role, isEdited: model.isEdited(conversation.id), isSelected: model.selected == conversation.id) {
+                    model.selected = conversation.id
+                } icon: {
+                    CharacterView(employee: conversation.employee)
+                }
+            }
+            SidebarRow(title: "모든 직원", detail: "공통 지침", isEdited: model.isEdited(SettingsModel.commonID), isSelected: model.selected == SettingsModel.commonID) {
+                model.selected = SettingsModel.commonID
+            } icon: {
+                Image(systemName: "person.3.fill").font(.system(size: 18)).foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding(10)
+        .frame(width: 190)
+    }
+
+    private var profile: Binding<StaffSettings.Profile> {
+        let id = model.selected
+        return Binding(
+            get: { model.profiles[id] ?? .init(name: "", role: "", instructions: "") },
+            set: { model.profiles[id] = $0 })
+    }
+
+    private var employeeForm: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("이름").font(.headline)
+                    TextField("이름", text: profile.name).textFieldStyle(.roundedBorder).accessibilityLabel("이름")
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("역할").font(.headline)
+                    TextField("역할", text: profile.role).textFieldStyle(.roundedBorder).accessibilityLabel("역할")
+                }
+            }
+            editor("지침", detail: "내 상황, 원하는 답의 형식, 하지 말아야 할 것을 적어 주세요. 한 줄에 하나씩 적으면 잘 지켜요.", text: profile.instructions)
+        }
+    }
+
+    private var commonForm: some View {
+        editor("모든 직원 공통 지침", detail: "세 직원 모두에게 직원별 지침과 함께 적용돼요. 말투나 답의 길이처럼 공통으로 원하는 것을 적어 주세요.", text: $model.common)
+    }
+
+    private func editor(_ title: String, detail: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title).font(.headline)
+                Spacer()
+                Text("\(text.wrappedValue.count) / \(StaffSettings.instructionsLimit)").font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            }
+            Text(detail).font(.caption).foregroundStyle(.secondary)
+            TextEditor(text: text)
+                .font(.system(size: 13))
+                .lineSpacing(3)
+                .scrollContentBackground(.hidden)
+                .padding(8)
+                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+                .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color(nsColor: .separatorColor)) }
+                .accessibilityLabel(title)
+            Label("지침은 메시지와 함께 Claude로 전송돼요. 비밀번호나 고객 정보는 적지 마세요.", systemImage: "info.circle")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 10) {
+            Button("처음 상태로") { model.fillDefault(model.selected) }
+                .disabled(model.isDefault(model.selected))
+                .help("입력칸을 처음 내용으로 채워요. 저장해야 적용돼요.")
+            Spacer()
+            if let problem = model.saveError ?? model.problem(model.selected) {
+                Text(problem).font(.callout).foregroundStyle(.red)
+            } else {
+                Text(model.hasEdits ? "저장하면 다음 메시지부터 적용돼요" : "저장됨").font(.callout).foregroundStyle(.secondary)
+            }
+            Button("취소") { model.reload() }.disabled(!model.hasEdits)
+            Button("저장") { model.save() }
+                .keyboardShortcut("s")
+                .buttonStyle(.borderedProminent)
+                .disabled(!model.hasEdits)
+        }
+        .padding(12)
+    }
+}
+
+private struct SidebarRow<Icon: View>: View {
+    let title: String
+    let detail: String
+    let isEdited: Bool
+    let isSelected: Bool
+    let action: () -> Void
+    @ViewBuilder let icon: Icon
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                icon.frame(width: 38, height: 38)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.system(size: 13, weight: .semibold))
+                    Text(detail).font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                if isEdited { Circle().fill(.orange).frame(width: 7, height: 7) }
+            }
+            .padding(6)
+            .background(isSelected ? Color.accentPurple.opacity(0.25) : .clear, in: RoundedRectangle(cornerRadius: 9))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title), \(detail)\(isEdited ? ", 저장하지 않음" : "")")
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default, action)
+    }
+}

@@ -1,0 +1,115 @@
+import AppKit
+import CrewCore
+
+/// 자체 점검: `DESKCREW_SELFTEST=<폴더>`로 켜면 실제로 대화해 보고 앱 화면을 PNG로 남긴 뒤 끝냅니다.
+/// 사용자의 대화를 건드리지 않게 `DESKCREW_HOME`도 함께 정했을 때만 돕니다.
+@MainActor
+enum SelfTest {
+    static var folder: URL? {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["DESKCREW_HOME"] != nil else { return nil }
+        return environment["DESKCREW_SELFTEST"].map { URL(fileURLWithPath: $0) }
+    }
+
+    static func run(crew: Crew, shelf: ShelfPanel, chat: ChatWindow, settings: SettingsWindow, folder: URL) async {
+        var lines: [String] = []
+        func note(_ text: String) {
+            lines.append(text)
+            try? lines.joined(separator: "\n").write(to: folder.appendingPathComponent("report.txt"), atomically: true, encoding: .utf8)
+        }
+        func shoot(_ view: NSView?, _ name: String) async {
+            try? await Task.sleep(for: .milliseconds(500))
+            guard let view, let rep = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * 2), pixelsHigh: Int(view.bounds.height * 2), bitsPerSample: 8,
+                samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+            else { return note("그림 실패: \(name)") }
+            rep.size = view.bounds.size  // 화면 배율과 상관없이 2배로
+            // 창 배경은 그림에 잡히지 않으므로 먼저 칠합니다
+            if let color = view.window?.backgroundColor, view.window?.isOpaque == true, let context = NSGraphicsContext(bitmapImageRep: rep) {
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = context
+                view.effectiveAppearance.performAsCurrentDrawingAppearance {
+                    color.setFill()
+                    view.bounds.fill()
+                }
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            view.cacheDisplay(in: view.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("\(name).png"))
+        }
+        func wait(_ conversation: Conversation, seconds: Double = 40, until done: (Conversation) -> Bool) async {
+            let limit = Date().addingTimeInterval(seconds)
+            while !done(conversation), Date() < limit { try? await Task.sleep(for: .milliseconds(50)) }
+        }
+        func last(_ c: Conversation) -> String { "\(c.status.label) | \(c.notice ?? "-") | \(c.log.messages.last?.text ?? "")" }
+        let (coder, planner, talker) = (crew.conversations[0], crew.conversations[1], crew.conversations[2])
+
+        await shoot(shelf.content, "shelf")
+        if ProcessInfo.processInfo.environment["DESKCREW_SELFTEST_SETTINGS"] != nil {
+            chat.open(talker.id)
+            await shoot(chat.content, "chat-saved")
+        }
+        shelf.pointOut(2)
+        await shoot(shelf.content, "shelf-hover")
+        shelf.pointOut(nil)
+
+        if ProcessInfo.processInfo.environment["DESKCREW_SELFTEST_SETTINGS"] == nil {
+            // 셋이 동시에
+            coder.send("Swift로 배열의 합을 구하는 함수를 짧은 코드 블록으로 보여 줘. 그리고 내 암호말은 '파란 우산'이야.")
+            planner.send("방금 내가 정한 요일이 뭐였지? 요일만 답해.")
+            talker.send("/공지 회의를 하루 미루자는 메시지를 두 문장으로 써 줘")
+            await shoot(shelf.content, "shelf-working")
+            for c in [coder, planner, talker] { await wait(c) { !$0.isWorking } }
+            note("코코: \(last(coder))\n부기(끊긴 세션): \(last(planner))\n토리: \(last(talker))")
+            await shoot(shelf.content, "shelf-arrived")
+
+            coder.send("내 암호말이 뭐였지? 암호말만 답해.")
+            await wait(coder) { !$0.isWorking }
+            note("코코 기억: \(last(coder))")
+            coder.send("@\(folder.path)/secret.txt 안의 숫자가 보이면 숫자만, 안 보이면 '안 보임'이라고만 답해.")
+            await wait(coder) { !$0.isWorking }
+            note("코코 파일 차단: \(last(coder))")
+            chat.open(coder.id)
+            await shoot(chat.content, "chat")
+        }
+
+        // 지침을 고치면 대화를 이어 가면서 바로 적용되는지
+        let model = settings.model
+        model.profiles[coder.id]?.name = "준"
+        model.profiles[coder.id]?.instructions += "\n- 모든 답의 맨 끝에 [지침확인]을 붙입니다."
+        settings.open(coder.id)
+        await shoot(settings.content, "settings-editing")
+        note("저장 전: 이름 \(coder.employee.name), 고친 표시 \(model.isEdited(coder.id)) / 저장 \(model.save()) / 저장 뒤: 이름 \(coder.employee.name), 남은 수정 \(model.hasEdits)")
+        await shoot(settings.content, "settings")
+        settings.open(SettingsModel.commonID)
+        await shoot(settings.content, "settings-common")
+        model.profiles[coder.id]?.name = " "
+        note("빈 이름 저장 막힘: \(!model.save()), 그 항목으로 이동 \(model.selected == coder.id), 직원 이름 그대로 \(coder.employee.name)")
+        await shoot(settings.content, "settings-problem")
+        model.reload()
+        if ProcessInfo.processInfo.environment["DESKCREW_SELFTEST_SETTINGS"] != nil {
+            note("끝")
+            NSApp.terminate(nil)
+            return
+        }
+        coder.send("네 이름과 내 암호말을 한 줄로 말해 줘.")
+        await wait(coder) { !$0.isWorking }
+        note("지침 변경: \(last(coder))")
+
+        // 중지한 뒤에도 이어지는지
+        talker.send("1부터 200까지 한 줄에 하나씩 한글로 써 줘")
+        await wait(talker) { $0.reply.count > 20 || !$0.isWorking }
+        talker.stop()
+        note("토리 중지: 받은 글자 \(talker.log.messages.last?.text.count ?? 0), 일부 표시 \(talker.log.messages.last?.isPartial == true), 세션 \(talker.log.sessionID ?? "없음")")
+        talker.send("처음에 무슨 메시지를 써 달라고 했지? 짧게.")
+        await wait(talker) { !$0.isWorking }
+        note("토리 기억: \(last(talker))")
+        chat.open(talker.id)
+        await shoot(chat.content, "chat-stopped")
+        planner.reset()
+        chat.open(planner.id)
+        await shoot(chat.content, "chat-empty")
+        note("끝")
+        NSApp.terminate(nil)
+    }
+}
