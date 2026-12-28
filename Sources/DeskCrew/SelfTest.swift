@@ -11,6 +11,24 @@ enum SelfTest {
         return environment["DESKCREW_SELFTEST"].map { URL(fileURLWithPath: $0) }
     }
 
+    /// 자체 점검에만 쓰는 빈 설정
+    static func freshDefaults() -> UserDefaults {
+        let name = "local.deskcrew.selftest"
+        UserDefaults.standard.removePersistentDomain(forName: name)
+        return UserDefaults(suiteName: name)!
+    }
+
+    /// 창 안의 자리(왼쪽 아래 원점) 가운데를 한 번 누릅니다
+    private static func click(_ view: NSView?, at rect: CGRect) {
+        guard let window = view?.window else { return }
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            if let event = NSEvent.mouseEvent(
+                with: type, location: CGPoint(x: rect.midX, y: rect.midY), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0)
+            { window.sendEvent(event) }
+        }
+    }
+
     private static func control<T: NSView>(_ type: T.Type, in view: NSView?) -> T? {
         guard let view else { return nil }
         return view as? T ?? view.subviews.lazy.compactMap { control(type, in: $0) }.first
@@ -77,14 +95,25 @@ enum SelfTest {
         func last(_ c: Conversation) -> String { "\(c.status.label) | \(c.notice ?? "-") | \(c.log.messages.last?.text ?? "")" }
         let (coder, planner, talker) = (crew.conversations[0], crew.conversations[1], crew.conversations[2])
 
+        note("처음에 접힘: \(shelf.isFolded)")
+        shelf.hold(folded: true)
+        await shoot(shelf.content, "shelf-folded")
+        click(shelf.content, at: ShelfLayout.folded(count: crew.conversations.count))
+        try? await Task.sleep(for: .milliseconds(400))
+        note("접은 선반을 누르면 펼침: \(!shelf.isFolded)")
+        shelf.hold(folded: false)
+        shelf.letGo()
+        try? await Task.sleep(for: .milliseconds(3500))
+        note("마우스가 밖에 있으면 저절로 접힘: \(shelf.isFolded)")
+        shelf.hold(folded: false)
         await shoot(shelf.content, "shelf")
         if ProcessInfo.processInfo.environment["DESKCREW_SELFTEST_SETTINGS"] != nil {
             chat.open(talker.id)
             await shoot(chat.content, "chat-saved")
         }
-        shelf.pointOut(2)
+        shelf.hold(folded: false, pointing: 2)
         await shoot(shelf.content, "shelf-hover")
-        shelf.pointOut(nil)
+        shelf.hold(folded: false)
 
         note("선반 메뉴: \(menuItems(openedBy: control(NSPopUpButton.self, in: shelf.content)))")
         let statusBar = NSApp.windows.lazy.compactMap { control(NSStatusBarButton.self, in: $0.contentView) }.first
@@ -96,9 +125,9 @@ enum SelfTest {
             settings.chooseSet(set.name)
             note("세트 \(set.name): \(crew.conversations.map(\.employee.name))")
             await shoot(shelf.content, "set-\(set.name)")
-            shelf.pointOut(0)
+            shelf.hold(folded: false, pointing: 0)
             await shoot(shelf.content, "set-\(set.name)-hover")
-            shelf.pointOut(nil)
+            shelf.hold(folded: false)
             chat.open(coder.id)
             await shoot(chat.content, "set-\(set.name)-chat")
             settings.open(coder.id)
@@ -114,6 +143,9 @@ enum SelfTest {
             planner.send("방금 내가 정한 요일이 뭐였지? 요일만 답해.")
             talker.send("/공지 회의를 하루 미루자는 메시지를 두 문장으로 써 줘")
             await shoot(shelf.content, "shelf-working")
+            shelf.hold(folded: true)
+            await shoot(shelf.content, "shelf-folded-working")
+            shelf.hold(folded: false)
             for c in [coder, planner, talker] { await wait(c) { !$0.isWorking } }
             note("코코: \(last(coder))\n부기(끊긴 세션): \(last(planner))\n토리: \(last(talker))")
             await shoot(shelf.content, "shelf-arrived")

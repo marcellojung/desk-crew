@@ -34,26 +34,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let crew = Crew()
     lazy var settings = SettingsWindow(crew: crew)
     lazy var chat = ChatWindow(crew: crew, openSettings: { [weak self] in self?.settings.open($0) })
-    private lazy var shelf = ShelfPanel(crew: crew, open: { [weak self] in self?.chat.open($0) }, openSettings: { [weak self] in self?.settings.open(nil) },
+    private lazy var shelf = ShelfPanel(crew: crew, defaults: defaults, open: { [weak self] in self?.chat.open($0) }, openSettings: { [weak self] in self?.settings.open(nil) },
         chooseSet: { [weak self] in self?.settings.chooseSet($0) }, hide: { [weak self] in self?.hideShelf() })
     private static let hiddenKey = "shelf.hidden"
+    /// 자체 점검은 사용자가 놓아둔 선반 자리를 바꾸지 않게 따로 씁니다
+    private let defaults = SelfTest.folder == nil ? UserDefaults.standard : SelfTest.freshDefaults()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         signal(SIGPIPE, SIG_IGN)  // Claude가 먼저 끝나도 앱이 함께 꺼지지 않게
         _ = chat
-        if !UserDefaults.standard.bool(forKey: Self.hiddenKey) { shelf.show() }
+        if !defaults.bool(forKey: Self.hiddenKey) { shelf.show() }
         if let folder = SelfTest.folder {
             Task { await SelfTest.run(crew: crew, shelf: shelf, chat: chat, settings: settings, folder: folder) }
         }
     }
 
     func showShelf() {
-        UserDefaults.standard.set(false, forKey: Self.hiddenKey)
+        defaults.set(false, forKey: Self.hiddenKey)
         shelf.show()
+        shelf.setFolded(false)
     }
 
     func hideShelf() {
-        UserDefaults.standard.set(true, forKey: Self.hiddenKey)
+        defaults.set(true, forKey: Self.hiddenKey)
         shelf.hide()
     }
 

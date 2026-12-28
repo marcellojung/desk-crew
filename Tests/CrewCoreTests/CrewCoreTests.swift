@@ -127,6 +127,18 @@ struct CharacterPackTests {
     }
 }
 
+@Suite("선반 자리")
+struct PlacementTests {
+    @Test("화면 밖으로 나간 만큼만 안으로 옮긴다")
+    func shift() {
+        let area = CGRect(x: 0, y: 50, width: 1000, height: 600)
+        #expect(CGRect(x: 10, y: 60, width: 400, height: 80).shift(into: area) == .zero)
+        #expect(CGRect(x: 800, y: 60, width: 400, height: 80).shift(into: area) == CGVector(dx: -200, dy: 0))
+        #expect(CGRect(x: -30, y: 20, width: 400, height: 80).shift(into: area) == CGVector(dx: 30, dy: 30))
+        #expect(CGRect(x: 0, y: 600, width: 400, height: 80).shift(into: area) == CGVector(dx: 0, dy: -30))
+    }
+}
+
 @Suite("그림")
 struct PoseTests {
     @Test("개인 그림을 먼저 찾고, 없는 장면은 가까운 장면으로 대신한다")
