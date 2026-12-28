@@ -146,17 +146,29 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     func windowShouldClose(_ sender: NSWindow) -> Bool { confirmDiscard() }
 }
 
-/// 캐릭터 세트 고르기. 세트가 없으면 보이지 않습니다.
+/// 캐릭터 세트 고르기
 struct CharacterPackPicker: View {
     let crew: Crew
     let choose: (String?) -> Void
 
     var body: some View {
-        if !crew.characterSets.isEmpty {
-            Picker("캐릭터 세트", selection: Binding(get: { crew.characterSet?.name }, set: { choose($0) })) {
-                Text("기본 캐릭터").tag(String?.none)
-                ForEach(crew.characterSets) { Text($0.name).tag(String?.some($0.name)) }
-            }
+        Picker("캐릭터 세트", selection: Binding(get: { crew.characterSet?.name }, set: { choose($0) })) {
+            Text("기본 캐릭터").tag(String?.none)
+            ForEach(crew.characterSets) { Text($0.name).tag(String?.some($0.name)) }
+        }
+    }
+}
+
+/// 선반과 메뉴바의 캐릭터 세트 메뉴. 세트가 없어도 그림 넣을 곳을 찾을 수 있게 언제나 보입니다.
+struct CharacterPackMenu: View {
+    let crew: Crew
+    let choose: (String?) -> Void
+
+    var body: some View {
+        Menu("캐릭터 세트") {
+            CharacterPackPicker(crew: crew, choose: choose).pickerStyle(.inline).labelsHidden()
+            Divider()
+            Button("그림 폴더 열기…") { crew.openCharacterFolder() }
         }
     }
 }
@@ -197,14 +209,16 @@ struct SettingsView: View {
                 Image(systemName: "person.3.fill").font(.system(size: 18)).foregroundStyle(.secondary)
             }
             Spacer()
-            if !model.crew.characterSets.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("캐릭터 세트").font(.system(size: 11)).foregroundStyle(.secondary)
-                    CharacterPackPicker(crew: model.crew, choose: chooseSet).labelsHidden()
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(6)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("캐릭터 세트").font(.system(size: 11)).foregroundStyle(.secondary)
+                CharacterPackPicker(crew: model.crew, choose: chooseSet).labelsHidden()
+                Button("그림 폴더 열기…") { model.crew.openCharacterFolder() }
+                    .buttonStyle(.link)
+                    .font(.system(size: 11))
+                    .help("이 폴더에 세트 폴더를 넣고 앱을 다시 켜면 목록에 나와요.")
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(6)
         }
         .padding(10)
         .frame(width: 190)

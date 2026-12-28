@@ -1,3 +1,4 @@
+import AppKit
 import CrewCore
 import Foundation
 import Observation
@@ -175,6 +176,7 @@ final class Crew {
     private(set) var settings: StaffSettings
     /// 개인 그림 폴더에서 찾은 캐릭터 세트
     let characterSets: [CharacterPack]
+    @ObservationIgnored private let characterFolder: URL
     @ObservationIgnored private let settingsStore: StaffSettingsStore
 
     init() {
@@ -183,6 +185,7 @@ final class Crew {
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("DeskCrew")
         let characters = home.appendingPathComponent("Characters")
         Portraits.customFolder = characters
+        characterFolder = characters
         let characterSets = CharacterPack.list(in: characters)
         self.characterSets = characterSets
         let store = ChatLogStore(folder: home.appendingPathComponent("chats"))
@@ -213,6 +216,12 @@ final class Crew {
         var next = settings
         next.characterSet = set
         try save(next)
+    }
+
+    /// 개인 그림 폴더를 Finder로 엽니다. 처음이면 만듭니다.
+    func openCharacterFolder() {
+        try? FileManager.default.createDirectory(at: characterFolder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(characterFolder)
     }
 
     var current: Conversation { conversations.first { $0.id == selected } ?? conversations[0] }

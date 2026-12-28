@@ -188,7 +188,7 @@ struct ShelfView: View {
 
             Menu {
                 Button("대화창 열기") { open(crew.selected) }
-                CharacterPackPicker(crew: crew, choose: chooseSet).pickerStyle(.menu)
+                CharacterPackMenu(crew: crew, choose: chooseSet)
                 Button("설정…", action: openSettings)
                 Button("선반 숨기기", action: hide)
                 Divider()
