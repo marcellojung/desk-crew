@@ -53,6 +53,24 @@ enum SelfTest {
         await shoot(shelf.content, "shelf-hover")
         shelf.pointOut(nil)
 
+        // 캐릭터 세트를 하나씩 바꿔 보고 처음 세트로 돌아오기
+        let firstSet = crew.characterSet?.name
+        for set in crew.characterSets {
+            settings.chooseSet(set.name)
+            note("세트 \(set.name): \(crew.conversations.map(\.employee.name))")
+            await shoot(shelf.content, "set-\(set.name)")
+            shelf.pointOut(0)
+            await shoot(shelf.content, "set-\(set.name)-hover")
+            shelf.pointOut(nil)
+            chat.open(coder.id)
+            await shoot(chat.content, "set-\(set.name)-chat")
+            settings.open(coder.id)
+            await shoot(settings.content, "set-\(set.name)-settings")
+        }
+        settings.chooseSet(firstSet)
+        note("처음 세트로: \(crew.conversations.map(\.employee.name))")
+        await shoot(shelf.content, "set-back")
+
         if ProcessInfo.processInfo.environment["DESKCREW_SELFTEST_SETTINGS"] == nil {
             // 셋이 동시에
             coder.send("Swift로 배열의 합을 구하는 함수를 짧은 코드 블록으로 보여 줘. 그리고 내 암호말은 '파란 우산'이야.")

@@ -13,8 +13,9 @@ public struct StaffSettings: Codable, Hashable, Sendable {
             self.instructions = instructions
         }
 
-        public init(_ employee: Employee) {
-            self.init(name: employee.name, role: employee.role, instructions: employee.instructions)
+        /// 처음 상태. 캐릭터 세트에 이름이 있으면 그 이름을 씁니다.
+        public init(_ employee: Employee, in set: CharacterPack? = nil) {
+            self.init(name: set?.names[employee.id] ?? employee.name, role: employee.role, instructions: employee.instructions)
         }
 
         /// 저장할 수 없는 까닭 (nil이면 저장할 수 있음)
@@ -36,6 +37,10 @@ public struct StaffSettings: Codable, Hashable, Sendable {
 
     private var profiles: [String: Profile] = [:]
     private var customCommon: String?
+    /// 고른 캐릭터 세트 (nil이면 기본 캐릭터)
+    public var characterSet: String?
+    /// 세트 이름 → 직원 id → 고친 이름. 역할과 지침은 모든 세트가 함께 씁니다.
+    private var setNames: [String: [String: String]]?
 
     public init() {}
 
@@ -45,17 +50,31 @@ public struct StaffSettings: Codable, Hashable, Sendable {
         customCommon = text.trimmed == Employee.defaultCommon.trimmed ? nil : text.trimmed
     }
 
-    public func profile(of employee: Employee) -> Profile { profiles[employee.id] ?? Profile(employee) }
+    public func profile(of employee: Employee, in set: CharacterPack? = nil) -> Profile {
+        var profile = profiles[employee.id] ?? Profile(employee)
+        if let set { profile.name = setNames?[set.name]?[employee.id] ?? Profile(employee, in: set).name }
+        return profile
+    }
 
-    public mutating func set(_ profile: Profile, for employee: Employee) {
-        let clean = Profile(name: profile.name.trimmed, role: profile.role.trimmed, instructions: profile.instructions.trimmed)
+    /// 세트를 쓰는 중이면 이름은 그 세트에만 저장해, 기본 캐릭터의 이름을 지킵니다
+    public mutating func set(_ profile: Profile, for employee: Employee, in set: CharacterPack? = nil) {
+        var clean = Profile(name: profile.name.trimmed, role: profile.role.trimmed, instructions: profile.instructions.trimmed)
+        if let set {
+            var all = setNames ?? [:]
+            var names = all[set.name] ?? [:]
+            names[employee.id] = clean.name == Profile(employee, in: set).name ? nil : clean.name
+            all[set.name] = names.isEmpty ? nil : names
+            setNames = all.isEmpty ? nil : all
+            clean.name = self.profile(of: employee).name
+        }
         profiles[employee.id] = clean == Profile(employee) ? nil : clean
     }
 
     /// 고친 내용을 입힌 직원
-    public func apply(to employee: Employee) -> Employee {
-        let profile = profile(of: employee)
+    public func apply(to employee: Employee, in set: CharacterPack? = nil) -> Employee {
+        let profile = profile(of: employee, in: set)
         var result = employee
+        result.characterSet = set?.name
         result.name = profile.name
         result.role = profile.role
         result.instructions = profile.instructions

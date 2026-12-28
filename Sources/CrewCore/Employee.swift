@@ -13,6 +13,8 @@ public struct Employee: Codable, Hashable, Identifiable, Sendable {
     public let suggestions: [String]
     /// 이 직원만의 지침 (설정에서 고칠 수 있음)
     public var instructions: String
+    /// 쓰고 있는 캐릭터 세트 (nil이면 기본 캐릭터)
+    public var characterSet: String?
 
     public var greeting: String { "안녕하세요, \(role) \(name)입니다. \(opening)" }
 

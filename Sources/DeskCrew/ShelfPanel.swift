@@ -43,7 +43,7 @@ final class ShelfPanel: NSObject, NSWindowDelegate {
     private var monitors: [Any] = []
     private static let originKey = "shelf.origin"
 
-    init(crew: Crew, open: @escaping (String) -> Void, openSettings: @escaping () -> Void, hide: @escaping () -> Void) {
+    init(crew: Crew, open: @escaping (String) -> Void, openSettings: @escaping () -> Void, chooseSet: @escaping (String?) -> Void, hide: @escaping () -> Void) {
         count = crew.conversations.count
         panel = NSPanel(
             contentRect: CGRect(origin: .zero, size: ShelfLayout.size(count: count)), styleMask: [.borderless, .nonactivatingPanel],
@@ -58,7 +58,7 @@ final class ShelfPanel: NSObject, NSWindowDelegate {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.ignoresMouseEvents = true
-        panel.contentView = ShelfHostingView(rootView: ShelfView(crew: crew, state: state, open: open, openSettings: openSettings, hide: hide))
+        panel.contentView = ShelfHostingView(rootView: ShelfView(crew: crew, state: state, open: open, openSettings: openSettings, chooseSet: chooseSet, hide: hide))
         panel.delegate = self
         place()
         NotificationCenter.default.addObserver(
@@ -160,6 +160,7 @@ struct ShelfView: View {
     let state: ShelfState
     let open: (String) -> Void
     let openSettings: () -> Void
+    let chooseSet: (String?) -> Void
     let hide: () -> Void
 
     var body: some View {
@@ -187,6 +188,7 @@ struct ShelfView: View {
 
             Menu {
                 Button("대화창 열기") { open(crew.selected) }
+                CharacterPackPicker(crew: crew, choose: chooseSet).pickerStyle(.menu)
                 Button("설정…", action: openSettings)
                 Button("선반 숨기기", action: hide)
                 Divider()

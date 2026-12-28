@@ -39,6 +39,8 @@ make run
 - 직원의 이름·역할·지침: 선반의 톱니바퀴나 메뉴바 아이콘 → **설정…**, 또는 대화창의 **지침**. 저장하면 하던 대화에도 다음 메시지부터 적용됩니다. 처음 상태는 `Sources/CrewCore/Employee.swift`에 있습니다.
 - 그림: `~/Library/Application Support/DeskCrew/Characters`에 배경이 투명한 PNG를 넣으면 기본 그림 대신 씁니다. 앱을 다시 켜면 반영됩니다.
   - 이름은 직원 id(`coder`, `planner`, `communicator`)와 장면입니다: `coder-idle.png`(대기), `coder-work1.png`(업무 중), `coder-arrived.png`(답변 도착), `coder-failed.png`(확인 필요). 없는 장면은 대기 그림을 씁니다. `coder.png` 한 장만 넣어도 됩니다.
+  - **캐릭터 세트**: `Characters` 안에 폴더를 만들고 같은 규칙으로 그림을 넣으면 폴더 이름이 세트 이름이 됩니다. 선반의 톱니바퀴, 메뉴바 아이콘, 설정 창의 **캐릭터 세트**에서 바꿉니다. 하위 폴더 밖의 그림(없으면 점토 동물)은 **기본 캐릭터**입니다.
+  - 세트 폴더에 `names.json`(`{"coder": "이름", "planner": "이름", "communicator": "이름"}`)을 넣으면 그 이름으로 시작합니다. 이름은 세트마다 따로 저장하고, 역할·지침·대화는 모든 세트가 함께 씁니다.
   - 이 폴더의 그림은 앱이나 저장소에 포함되지 않습니다. 저작권이 있는 캐릭터는 개인용으로만 쓰세요.
 - 기본 그림(점토 고양이·부엉이·강아지)은 `make characters`로 다시 굽습니다.
 

@@ -21,14 +21,14 @@ final class SettingsModel {
 
     /// 저장된 내용으로 되돌리기
     func reload() {
-        for founder in Employee.founders { profiles[founder.id] = crew.settings.profile(of: founder) }
+        for founder in Employee.founders { profiles[founder.id] = crew.settings.profile(of: founder, in: crew.characterSet) }
         common = crew.settings.common
         saveError = nil
     }
 
     func isEdited(_ id: String) -> Bool {
         guard let founder = Employee.founders.first(where: { $0.id == id }) else { return common != crew.settings.common }
-        return profiles[id] != crew.settings.profile(of: founder)
+        return profiles[id] != crew.settings.profile(of: founder, in: crew.characterSet)
     }
 
     var hasEdits: Bool { Employee.founders.contains { isEdited($0.id) } || isEdited(Self.commonID) }
@@ -49,7 +49,7 @@ final class SettingsModel {
             return false
         }
         var next = crew.settings
-        for founder in Employee.founders { if let profile = profiles[founder.id] { next.set(profile, for: founder) } }
+        for founder in Employee.founders { if let profile = profiles[founder.id] { next.set(profile, for: founder, in: crew.characterSet) } }
         next.setCommon(common)
         do {
             try crew.save(next)
@@ -63,13 +63,13 @@ final class SettingsModel {
 
     func isDefault(_ id: String) -> Bool {
         guard let founder = Employee.founders.first(where: { $0.id == id }) else { return common == Employee.defaultCommon }
-        return profiles[id] == StaffSettings.Profile(founder)
+        return profiles[id] == StaffSettings.Profile(founder, in: crew.characterSet)
     }
 
     /// 처음 상태를 입력칸에 채움 (저장해야 적용)
     func fillDefault(_ id: String) {
         if let founder = Employee.founders.first(where: { $0.id == id }) {
-            profiles[id] = StaffSettings.Profile(founder)
+            profiles[id] = StaffSettings.Profile(founder, in: crew.characterSet)
         } else {
             common = Employee.defaultCommon
         }
@@ -90,7 +90,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         window.title = "Desk Crew 설정"
         window.isReleasedWhenClosed = false
         window.contentMinSize = CGSize(width: 620, height: 460)
-        window.contentView = NSHostingView(rootView: SettingsView(model: model))
+        window.contentView = NSHostingView(rootView: SettingsView(model: model, chooseSet: { [weak self] in self?.chooseSet($0) }))
         window.delegate = self
         window.center()
         window.setFrameAutosaveName("settings")
@@ -103,6 +103,21 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         if let id { model.selected = id }
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+    }
+
+    /// 캐릭터 세트를 바로 바꿉니다. 이름이 세트마다 다르므로 고치던 내용부터 정리합니다.
+    func chooseSet(_ set: String?) {
+        guard set != model.crew.characterSet?.name, confirmDiscard() else { return }
+        do {
+            try model.crew.choose(set)
+            model.reload()
+        } catch {
+            NSApp.activate()
+            let alert = NSAlert()
+            alert.messageText = "캐릭터 세트를 바꾸지 못했어요"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
     }
 
     /// 저장하지 않은 내용이 있으면 묻습니다. 닫거나 종료해도 되면 true.
@@ -131,8 +146,24 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     func windowShouldClose(_ sender: NSWindow) -> Bool { confirmDiscard() }
 }
 
+/// 캐릭터 세트 고르기. 세트가 없으면 보이지 않습니다.
+struct CharacterPackPicker: View {
+    let crew: Crew
+    let choose: (String?) -> Void
+
+    var body: some View {
+        if !crew.characterSets.isEmpty {
+            Picker("캐릭터 세트", selection: Binding(get: { crew.characterSet?.name }, set: { choose($0) })) {
+                Text("기본 캐릭터").tag(String?.none)
+                ForEach(crew.characterSets) { Text($0.name).tag(String?.some($0.name)) }
+            }
+        }
+    }
+}
+
 struct SettingsView: View {
     @Bindable var model: SettingsModel
+    let chooseSet: (String?) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -166,6 +197,14 @@ struct SettingsView: View {
                 Image(systemName: "person.3.fill").font(.system(size: 18)).foregroundStyle(.secondary)
             }
             Spacer()
+            if !model.crew.characterSets.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("캐릭터 세트").font(.system(size: 11)).foregroundStyle(.secondary)
+                    CharacterPackPicker(crew: model.crew, choose: chooseSet).labelsHidden()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(6)
+            }
         }
         .padding(10)
         .frame(width: 190)

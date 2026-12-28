@@ -75,6 +75,58 @@ struct StaffSettingsTests {
     }
 }
 
+@Suite("캐릭터 세트")
+struct CharacterPackTests {
+    let coder = Employee.founders[0]
+    let robots = CharacterPack(name: "로봇", names: ["coder": "삐삐"])
+
+    @Test("세트의 이름은 그 세트에만 저장하고, 역할과 지침은 함께 쓴다")
+    func names() throws {
+        var settings = StaffSettings()
+        settings.set(.init(name: "준", role: "백엔드", instructions: "x"), for: coder)
+        #expect(settings.apply(to: coder).characterSet == nil)
+        let robot = settings.apply(to: coder, in: robots)
+        #expect(robot.name == "삐삐" && robot.role == "백엔드" && robot.characterSet == "로봇")
+
+        settings.set(.init(name: "뽀뽀", role: "프론트", instructions: "y"), for: coder, in: robots)
+        settings.characterSet = "로봇"
+        #expect(settings.profile(of: coder, in: robots) == .init(name: "뽀뽀", role: "프론트", instructions: "y"))
+        #expect(settings.profile(of: coder) == .init(name: "준", role: "프론트", instructions: "y"))
+        #expect(try JSONDecoder().decode(StaffSettings.self, from: JSONEncoder().encode(settings)) == settings)
+
+        // 모두 처음 상태로 되돌리면 저장할 것이 남지 않음
+        settings.set(.init(coder, in: robots), for: coder, in: robots)
+        settings.set(.init(coder), for: coder)
+        settings.characterSet = nil
+        #expect(settings == StaffSettings())
+    }
+
+    @Test("세트가 없던 때의 설정 파일도 읽는다")
+    func oldFile() throws {
+        let old = try JSONDecoder().decode(StaffSettings.self, from: Data(#"{"profiles":{"coder":{"name":"준","role":"백엔드","instructions":"x"}}}"#.utf8))
+        #expect(old.characterSet == nil && old.profile(of: coder).name == "준")
+    }
+
+    @Test("직원 그림이 있는 하위 폴더만 세트로 본다. 이름 파일이 깨져도 그림은 쓴다")
+    func list() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sets-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        #expect(CharacterPack.list(in: folder).isEmpty)
+        func put(_ path: String, _ text: String = "") throws {
+            let file = folder.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: file)
+        }
+        try put("coder.png")
+        try put("메모/읽어 주세요.txt")
+        try put("로봇/coder.png")
+        try put("로봇/names.json", #"{"coder":" 삐삐 ","planner":""}"#)
+        try put("공룡/planner-idle.png")
+        try put("공룡/names.json", "깨짐")
+        #expect(CharacterPack.list(in: folder) == [CharacterPack(name: "공룡"), robots])
+    }
+}
+
 @Suite("그림")
 struct PoseTests {
     @Test("개인 그림을 먼저 찾고, 없는 장면은 가까운 장면으로 대신한다")
