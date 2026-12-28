@@ -6,11 +6,18 @@ public struct StaffSettings: Codable, Hashable, Sendable {
         public var name: String
         public var role: String
         public var instructions: String
+        /// 빈 대화창의 예시 질문, 한 줄에 하나 (nil이면 역할과 지침에 맞춰 자동). 모델에는 보내지 않습니다.
+        public var examples: String?
 
-        public init(name: String, role: String, instructions: String) {
+        public init(name: String, role: String, instructions: String, examples: String? = nil) {
             self.name = name
             self.role = role
             self.instructions = instructions
+            self.examples = examples
+        }
+
+        public var exampleLines: [String] {
+            (examples ?? "").split(whereSeparator: \.isNewline).map { String($0).trimmed }.filter { !$0.isEmpty }
         }
 
         /// 처음 상태. 캐릭터 세트에 이름이 있으면 그 이름을 씁니다.
@@ -24,12 +31,16 @@ public struct StaffSettings: Codable, Hashable, Sendable {
             if role.trimmed.isEmpty { return "역할을 적어 주세요." }
             if name.trimmed.count > nameLimit { return "이름은 \(nameLimit)자까지 쓸 수 있어요." }
             if role.trimmed.count > nameLimit { return "역할은 \(nameLimit)자까지 쓸 수 있어요." }
+            if exampleLines.count > examplesLimit { return "예시 질문은 \(examplesLimit)개까지 쓸 수 있어요." }
+            if exampleLines.contains(where: { $0.count > exampleLengthLimit }) { return "예시 질문은 한 줄에 \(exampleLengthLimit)자까지 쓸 수 있어요." }
             return StaffSettings.problem(instructions: instructions)
         }
     }
 
     public static let nameLimit = 12
     public static let instructionsLimit = 8000
+    public static let examplesLimit = 3
+    public static let exampleLengthLimit = 40
 
     public static func problem(instructions: String) -> String? {
         instructions.count > instructionsLimit ? "지침은 \(instructionsLimit)자까지 쓸 수 있어요." : nil
@@ -58,7 +69,9 @@ public struct StaffSettings: Codable, Hashable, Sendable {
 
     /// 세트를 쓰는 중이면 이름은 그 세트에만 저장해, 기본 캐릭터의 이름을 지킵니다
     public mutating func set(_ profile: Profile, for employee: Employee, in set: CharacterPack? = nil) {
-        var clean = Profile(name: profile.name.trimmed, role: profile.role.trimmed, instructions: profile.instructions.trimmed)
+        var clean = Profile(
+            name: profile.name.trimmed, role: profile.role.trimmed, instructions: profile.instructions.trimmed,
+            examples: profile.exampleLines.isEmpty ? nil : profile.exampleLines.joined(separator: "\n"))
         if let set {
             var all = setNames ?? [:]
             var names = all[set.name] ?? [:]
@@ -72,12 +85,8 @@ public struct StaffSettings: Codable, Hashable, Sendable {
 
     /// 고친 내용을 입힌 직원
     public func apply(to employee: Employee, in set: CharacterPack? = nil) -> Employee {
-        let profile = profile(of: employee, in: set)
-        var result = employee
+        var result = employee.applying(profile(of: employee, in: set))
         result.characterSet = set?.name
-        result.name = profile.name
-        result.role = profile.role
-        result.instructions = profile.instructions
         return result
     }
 }

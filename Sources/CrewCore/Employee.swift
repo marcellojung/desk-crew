@@ -8,15 +8,29 @@ public struct Employee: Codable, Hashable, Identifiable, Sendable {
     /// 그림 파일 이름의 앞부분 (`Resources/Characters/<character>-idle.png`)
     public let character: String
     /// 빈 대화창의 인사 뒤에 붙는 한마디. 모델에는 보내지 않습니다.
-    public let opening: String
+    public var opening: String
     /// 빈 대화창의 예시 질문
-    public let suggestions: [String]
+    public var suggestions: [String]
     /// 이 직원만의 지침 (설정에서 고칠 수 있음)
     public var instructions: String
     /// 쓰고 있는 캐릭터 세트 (nil이면 기본 캐릭터)
     public var characterSet: String?
 
     public var greeting: String { "안녕하세요, \(role) \(name)입니다. \(opening)" }
+
+    /// 설정에서 고친 내용을 입힘. 역할이나 지침을 바꿨으면 처음 역할에 맞춘 인사와 예시 질문은 쓰지 않습니다.
+    public func applying(_ profile: StaffSettings.Profile) -> Employee {
+        var result = self
+        result.name = profile.name
+        result.role = profile.role
+        result.instructions = profile.instructions
+        if profile.role.trimmed != role.trimmed || profile.instructions.trimmed != instructions.trimmed {
+            result.opening = "무엇을 도와드릴까요?"
+            result.suggestions = ["무엇을 도와줄 수 있는지 알려 줘", "어떻게 부탁하면 좋은지 예를 들어 줘", "필요한 걸 나한테 하나씩 물어봐 줘"]
+        }
+        if !profile.exampleLines.isEmpty { result.suggestions = profile.exampleLines }
+        return result
+    }
 
     /// 모델에 보내는 지침: 이름과 역할 → 직원별 지침 → 공통 지침 → 이 앱에서 할 수 있는 일(고칠 수 없음)
     public func systemPrompt(common: String) -> String {
