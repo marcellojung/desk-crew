@@ -3,16 +3,18 @@ import CrewCore
 import SwiftUI
 
 /// 직원 그림. 개인 폴더(`~/Library/Application Support/DeskCrew/Characters`)에 넣은 그림을 먼저 씁니다.
+/// 캐릭터 세트를 골랐으면 그 하위 폴더에서 찾습니다.
 @MainActor
 enum Portraits {
     static var customFolder: URL?
     private static var cache: [String: NSImage] = [:]
 
     static func image(_ employee: Employee, _ pose: Pose) -> NSImage {
-        let key = "\(employee.id)-\(pose.rawValue)"
+        let key = "\(employee.characterSet ?? "")/\(employee.id)-\(pose.rawValue)"
         if let image = cache[key] { return image }
+        let custom = employee.characterSet.flatMap { customFolder?.appendingPathComponent($0) } ?? customFolder
         let image = pose.files(id: employee.id, character: employee.character).lazy.compactMap { file -> NSImage? in
-            let folder = file.isCustom ? customFolder : Bundle.main.resourceURL?.appendingPathComponent("Characters")
+            let folder = file.isCustom ? custom : Bundle.main.resourceURL?.appendingPathComponent("Characters")
             return folder.flatMap { NSImage(contentsOf: $0.appendingPathComponent(file.name)) }
         }.first ?? NSImage(systemSymbolName: "person.crop.circle.fill", accessibilityDescription: nil)!
         cache[key] = image

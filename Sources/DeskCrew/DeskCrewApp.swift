@@ -14,6 +14,7 @@ struct DeskCrewApp: App {
                 }
             }
             Divider()
+            CharacterPackPicker(crew: delegate.crew, choose: { delegate.settings.chooseSet($0) }).pickerStyle(.menu)
             Button("설정…") { delegate.settings.open(nil) }
             Button("선반 보이기") { delegate.showShelf() }
             Button("선반 숨기기") { delegate.hideShelf() }
@@ -34,7 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     lazy var settings = SettingsWindow(crew: crew)
     lazy var chat = ChatWindow(crew: crew, openSettings: { [weak self] in self?.settings.open($0) })
     private lazy var shelf = ShelfPanel(crew: crew, open: { [weak self] in self?.chat.open($0) }, openSettings: { [weak self] in self?.settings.open(nil) },
-        hide: { [weak self] in self?.hideShelf() })
+        chooseSet: { [weak self] in self?.settings.chooseSet($0) }, hide: { [weak self] in self?.hideShelf() })
     private static let hiddenKey = "shelf.hidden"
 
     func applicationDidFinishLaunching(_ notification: Notification) {

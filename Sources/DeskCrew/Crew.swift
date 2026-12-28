@@ -173,19 +173,25 @@ final class Crew {
     let conversations: [Conversation]
     var selected: String
     private(set) var settings: StaffSettings
+    /// 개인 그림 폴더에서 찾은 캐릭터 세트
+    let characterSets: [CharacterPack]
     @ObservationIgnored private let settingsStore: StaffSettingsStore
 
     init() {
         let environment = ProcessInfo.processInfo.environment
         let home = environment["DESKCREW_HOME"].map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("DeskCrew")
-        Portraits.customFolder = home.appendingPathComponent("Characters")
+        let characters = home.appendingPathComponent("Characters")
+        Portraits.customFolder = characters
+        let characterSets = CharacterPack.list(in: characters)
+        self.characterSets = characterSets
         let store = ChatLogStore(folder: home.appendingPathComponent("chats"))
         settingsStore = StaffSettingsStore(folder: home)
         let settings = settingsStore.load()
         self.settings = settings
+        let set = characterSets.first { $0.name == settings.characterSet }
         conversations = Employee.founders.map {
-            Conversation(employee: settings.apply(to: $0), common: settings.common, store: store, workspace: home.appendingPathComponent("workspace"))
+            Conversation(employee: settings.apply(to: $0, in: set), common: settings.common, store: store, workspace: home.appendingPathComponent("workspace"))
         }
         selected = Employee.founders[0].id
     }
@@ -195,8 +201,18 @@ final class Crew {
         try settingsStore.save(next)
         settings = next
         for (conversation, founder) in zip(conversations, Employee.founders) {
-            conversation.update(employee: next.apply(to: founder), common: next.common)
+            conversation.update(employee: next.apply(to: founder, in: characterSet), common: next.common)
         }
+    }
+
+    /// 쓰고 있는 캐릭터 세트. 폴더가 없어졌으면 기본 캐릭터(nil)로 봅니다.
+    var characterSet: CharacterPack? { characterSets.first { $0.name == settings.characterSet } }
+
+    /// 캐릭터 세트를 바꿈 (nil이면 기본 캐릭터)
+    func choose(_ set: String?) throws {
+        var next = settings
+        next.characterSet = set
+        try save(next)
     }
 
     var current: Conversation { conversations.first { $0.id == selected } ?? conversations[0] }
