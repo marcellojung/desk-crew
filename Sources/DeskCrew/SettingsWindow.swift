@@ -244,6 +244,35 @@ struct SettingsView: View {
                 }
             }
             editor("지침", detail: "내 상황, 원하는 답의 형식, 하지 말아야 할 것을 적어 주세요. 한 줄에 하나씩 적으면 잘 지켜요.", text: profile.instructions)
+            examplesEditor
+        }
+    }
+
+    private var examplesEditor: some View {
+        let text = Binding(get: { profile.wrappedValue.examples ?? "" }, set: { profile.wrappedValue.examples = $0.isEmpty ? nil : $0 })
+        let automatic = Employee.founders.first { $0.id == model.selected }?.applying(profile.wrappedValue).suggestions ?? []
+        return VStack(alignment: .leading, spacing: 4) {
+            Text("예시 질문").font(.headline)
+            Text("빈 대화창에 보여요. 한 줄에 하나씩 \(StaffSettings.examplesLimit)개까지 적고, 비워 두면 아래 흐린 글처럼 알아서 보여 줘요.").font(.caption).foregroundStyle(.secondary)
+            TextEditor(text: text)
+                .font(.system(size: 13))
+                .scrollContentBackground(.hidden)
+                .padding(8)
+                .frame(height: 66)
+                .overlay(alignment: .topLeading) {
+                    if text.wrappedValue.isEmpty {
+                        Text(automatic.joined(separator: "\n"))
+                            .font(.system(size: 13))
+                            .foregroundStyle(.tertiary)
+                            .padding(.vertical, 8)
+                            .padding(.horizontal, 13)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+                .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color(nsColor: .separatorColor)) }
+                .accessibilityLabel("예시 질문")
         }
     }
 

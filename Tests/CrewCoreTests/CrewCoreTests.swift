@@ -54,6 +54,29 @@ struct StaffSettingsTests {
         #expect(StaffSettings.Profile(name: "a", role: "b", instructions: String(repeating: "가", count: 8001)).problem?.contains("8000") == true)
     }
 
+    @Test("역할이나 지침을 바꾸면 처음 역할의 예시 질문을 쓰지 않고, 적어 둔 예시 질문이 있으면 그것을 쓴다")
+    func examples() throws {
+        var settings = StaffSettings()
+        settings.set(.init(name: "준", role: coder.role, instructions: coder.instructions), for: coder)
+        #expect(settings.apply(to: coder).suggestions == coder.suggestions && settings.apply(to: coder).opening == coder.opening)
+
+        for profile in [StaffSettings.Profile(name: "준", role: "영어 선생님", instructions: coder.instructions), .init(name: "준", role: coder.role, instructions: "영어를 가르칩니다.")] {
+            settings.set(profile, for: coder)
+            let edited = settings.apply(to: coder)
+            #expect(Set(edited.suggestions).isDisjoint(with: coder.suggestions) && !edited.greeting.contains("코드"))
+        }
+
+        settings.set(.init(name: "준", role: "영어 선생님", instructions: "x", examples: " 문장 고쳐 줘 \n\n단어 퀴즈 내 줘\n"), for: coder)
+        let own = settings.apply(to: coder)
+        #expect(own.suggestions == ["문장 고쳐 줘", "단어 퀴즈 내 줘"] && !own.systemPrompt(common: "").contains("퀴즈"))
+        #expect(try JSONDecoder().decode(StaffSettings.self, from: JSONEncoder().encode(settings)) == settings)
+
+        #expect(StaffSettings.Profile(name: "a", role: "b", instructions: "", examples: "1\n2\n3\n4").problem?.contains("3개") == true)
+        #expect(StaffSettings.Profile(name: "a", role: "b", instructions: "", examples: String(repeating: "가", count: 41)).problem?.contains("40자") == true)
+        settings.set(.init(coder), for: coder)
+        #expect(settings == StaffSettings())
+    }
+
     @Test("저장하고 다시 읽는다")
     func store() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("staff-\(UUID().uuidString)")

@@ -168,6 +168,11 @@ enum SelfTest {
         await shoot(settings.content, "settings-editing")
         note("저장 전: 이름 \(coder.employee.name), 고친 표시 \(model.isEdited(coder.id)) / 저장 \(model.save()) / 저장 뒤: 이름 \(coder.employee.name), 남은 수정 \(model.hasEdits)")
         await shoot(settings.content, "settings")
+        note("지침을 고친 뒤 예시 질문: \(coder.employee.suggestions) / 그대로 둔 직원: \(planner.employee.suggestions)")
+        if ProcessInfo.processInfo.environment["DESKCREW_SELFTEST_SETTINGS"] != nil {
+            chat.open(coder.id)
+            await shoot(chat.content, "chat-own-examples")
+        }
         settings.open(SettingsModel.commonID)
         await shoot(settings.content, "settings-common")
         model.profiles[coder.id]?.name = " "
