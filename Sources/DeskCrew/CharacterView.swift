@@ -57,6 +57,17 @@ struct CharacterView: View {
     }
 }
 
+extension WorkStatus {
+    /// 선반에서 머리 위 표시와 점의 색
+    var tint: Color {
+        switch self {
+        case .arrived: Color(red: 0.16, green: 0.55, blue: 0.9)
+        case .failed: Color(red: 0.85, green: 0.28, blue: 0.27)
+        default: Color(red: 0.36, green: 0.3, blue: 0.75)
+        }
+    }
+}
+
 struct StatusPill: View {
     let status: WorkStatus
 
