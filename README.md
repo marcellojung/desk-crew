@@ -6,7 +6,7 @@
 
 - 세 명에게 동시에 일을 맡기고, 답이 오면 캐릭터 머리 위 표시로 압니다.
 - 직원마다 이름, 역할, 지침을 설정에서 고칩니다.
-- 캐릭터 그림을 내 그림으로 바꿀 수 있습니다.
+- 캐릭터를 [내 그림으로 바꾸고](#내-캐릭터로-꾸미기) 여러 세트를 골라 쓸 수 있습니다.
 
 | 직원 | 역할 |
 |---|---|
@@ -37,12 +37,61 @@ make run
 
 ## 바꾸기
 - 직원의 이름·역할·지침: 선반의 톱니바퀴나 메뉴바 아이콘 → **설정…**, 또는 대화창의 **지침**. 저장하면 하던 대화에도 다음 메시지부터 적용됩니다. 처음 상태는 `Sources/CrewCore/Employee.swift`에 있습니다.
-- 그림: `~/Library/Application Support/DeskCrew/Characters`에 배경이 투명한 PNG를 넣으면 기본 그림 대신 씁니다. 앱을 다시 켜면 반영됩니다.
-  - 이름은 직원 id(`coder`, `planner`, `communicator`)와 장면입니다: `coder-idle.png`(대기), `coder-work1.png`(업무 중), `coder-arrived.png`(답변 도착), `coder-failed.png`(확인 필요). 없는 장면은 대기 그림을 씁니다. `coder.png` 한 장만 넣어도 됩니다.
-  - **캐릭터 세트**: `Characters` 안에 폴더를 만들고 같은 규칙으로 그림을 넣으면 폴더 이름이 세트 이름이 됩니다. 선반의 톱니바퀴, 메뉴바 아이콘, 설정 창의 **캐릭터 세트**에서 바꿉니다. 하위 폴더 밖의 그림(없으면 점토 동물)은 **기본 캐릭터**입니다.
-  - 세트 폴더에 `names.json`(`{"coder": "이름", "planner": "이름", "communicator": "이름"}`)을 넣으면 그 이름으로 시작합니다. 이름은 세트마다 따로 저장하고, 역할·지침·대화는 모든 세트가 함께 씁니다.
-  - 이 폴더의 그림은 앱이나 저장소에 포함되지 않습니다. 저작권이 있는 캐릭터는 개인용으로만 쓰세요.
+- 캐릭터 그림: [내 캐릭터로 꾸미기](#내-캐릭터로-꾸미기)
 - 기본 그림(점토 고양이·부엉이·강아지)은 `make characters`로 다시 굽습니다.
+
+## 내 캐릭터로 꾸미기
+처음 받으면 점토 고양이·부엉이·강아지가 나옵니다. 내 그림은 내 Mac의 폴더에 넣어 쓰며, 코드를 고치거나 다시 빌드하지 않아도 됩니다.
+
+### 1. 그림 넣기
+선반의 톱니바퀴 → **캐릭터 세트** → **그림 폴더 열기…**를 누르면 `~/Library/Application Support/DeskCrew/Characters`가 열립니다. 그 안에 세트 폴더를 만들고 배경이 투명한 정사각형 PNG(512×512쯤)를 넣습니다. 폴더 이름이 세트 이름이 됩니다.
+
+```text
+Characters/
+└── 우리집 고양이/
+    ├── coder.png          개발자
+    ├── planner.png        기획자
+    ├── communicator.png   커뮤니케이터
+    └── names.json         이름 (없어도 됨)
+```
+
+`names.json`에는 직원의 처음 이름을 적습니다(12자까지).
+
+```json
+{ "coder": "나비", "planner": "치즈", "communicator": "보리" }
+```
+
+### 2. 세트 고르기
+앱을 다시 켜고 톱니바퀴, 메뉴바 아이콘, 설정 창의 **캐릭터 세트**에서 고릅니다. 이름은 세트마다 따로 저장하고, 역할·지침·대화는 모든 세트가 함께 씁니다.
+
+### 3. 상태마다 다른 그림 (선택)
+| 파일 이름 | 나오는 때 |
+|---|---|
+| `coder-idle.png` | 대기 중 |
+| `coder-blink.png` | 대기 중 눈 깜빡임 |
+| `coder-work1.png`, `coder-work2.png` | 업무 중 (번갈아 나옴) |
+| `coder-arrived.png` | 답변 도착 |
+| `coder-failed.png` | 확인 필요 |
+
+`planner`, `communicator`도 같습니다. 없는 상태는 대기 그림이나 `coder.png`로 대신합니다. 세트 폴더 밖(`Characters` 바로 아래)에 넣은 그림은 점토 동물 대신 **기본 캐릭터**로 나옵니다.
+
+### 다른 Mac으로 옮기기
+그림은 이 저장소에 들어 있지 않으므로 따로 옮깁니다. 쓰던 Mac에서 묶습니다.
+
+```bash
+ditto -c -k --norsrc --keepParent ~/Library/Application\ Support/DeskCrew/Characters ~/Downloads/desk-crew-characters.zip
+```
+
+AirDrop이나 iCloud Drive로 새 Mac의 다운로드 폴더에 옮긴 뒤 풀고, 앱을 다시 켭니다. 이름이 같은 그림은 덮어씁니다.
+
+```bash
+ditto -x -k ~/Downloads/desk-crew-characters.zip ~/Library/Application\ Support/DeskCrew
+```
+
+기본 캐릭터의 이름과 지침은 `Characters`가 아니라 설정(`staff.json`)에 있으므로 새 Mac의 설정 창에서 다시 적습니다.
+
+### 그림을 공유할 때
+직접 그렸거나 배포해도 된다고 허락받은 그림만 공개 저장소에 올리세요. 저작권이 있는 캐릭터는 내 Mac에서 개인용으로만 쓰고, 그림이나 zip을 공개된 곳에 올리지 마세요.
 
 ## 점검
 `make test`. 실제 대화까지 확인하려면 앱을 `DESKCREW_HOME`(시험용 기록 폴더)과 `DESKCREW_SELFTEST`(결과 폴더) 환경 변수로 켭니다. 실제로 메시지를 보내므로 사용량이 조금 나갑니다.

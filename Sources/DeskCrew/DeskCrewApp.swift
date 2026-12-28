@@ -14,7 +14,7 @@ struct DeskCrewApp: App {
                 }
             }
             Divider()
-            CharacterPackPicker(crew: delegate.crew, choose: { delegate.settings.chooseSet($0) }).pickerStyle(.menu)
+            CharacterPackMenu(crew: delegate.crew, choose: { delegate.settings.chooseSet($0) })
             Button("설정…") { delegate.settings.open(nil) }
             Button("선반 보이기") { delegate.showShelf() }
             Button("선반 숨기기") { delegate.hideShelf() }

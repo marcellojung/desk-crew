@@ -11,6 +11,39 @@ enum SelfTest {
         return environment["DESKCREW_SELFTEST"].map { URL(fileURLWithPath: $0) }
     }
 
+    private static func control<T: NSView>(_ type: T.Type, in view: NSView?) -> T? {
+        guard let view else { return nil }
+        return view as? T ?? view.subviews.lazy.compactMap { control(type, in: $0) }.first
+    }
+
+    /// 메뉴를 실제로 열어 보이는 항목을 읽고 닫습니다 (하위 메뉴는 대괄호 안, 고른 항목은 ✓)
+    private static func menuItems(openedBy button: NSButton?) -> String {
+        guard let button else { return "버튼을 찾지 못함" }
+        func describe(_ menu: NSMenu) -> String {
+            menu.items.filter { !$0.isHidden && !$0.isSeparatorItem }.map { item in
+                (item.state == .on ? "✓" : "") + item.title + (item.submenu.map { sub in
+                    sub.delegate?.menuNeedsUpdate?(sub)
+                    return " [\(describe(sub))]"
+                } ?? "")
+            }.joined(separator: ", ")
+        }
+        var result = "열리지 않음"
+        let observer = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { event in
+            guard let opened = event.object as? NSMenu else { return }
+            nonisolated(unsafe) let menu = opened
+            let timer = Timer(timeInterval: 0.4, repeats: false) { _ in
+                MainActor.assumeIsolated {
+                    result = describe(menu)
+                    menu.cancelTracking()
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+        }
+        button.performClick(nil)
+        NotificationCenter.default.removeObserver(observer)
+        return result
+    }
+
     static func run(crew: Crew, shelf: ShelfPanel, chat: ChatWindow, settings: SettingsWindow, folder: URL) async {
         var lines: [String] = []
         func note(_ text: String) {
@@ -52,6 +85,10 @@ enum SelfTest {
         shelf.pointOut(2)
         await shoot(shelf.content, "shelf-hover")
         shelf.pointOut(nil)
+
+        note("선반 메뉴: \(menuItems(openedBy: control(NSPopUpButton.self, in: shelf.content)))")
+        let statusBar = NSApp.windows.lazy.compactMap { control(NSStatusBarButton.self, in: $0.contentView) }.first
+        note("메뉴바 메뉴: \(menuItems(openedBy: statusBar))")
 
         // 캐릭터 세트를 하나씩 바꿔 보고 처음 세트로 돌아오기
         let firstSet = crew.characterSet?.name
