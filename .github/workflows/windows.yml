@@ -23,14 +23,17 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - run: npm test
       - name: 창을 켜서 확인 (로그인하지 않은 Claude Code)
         run: |
-          npm install --global --no-audit --no-fund '@anthropic-ai/claude-code'
+          npm install --global --no-audit --no-fund --allow-scripts=@anthropic-ai/claude-code '@anthropic-ai/claude-code'
           $env:DESKCREW_CLAUDE = Join-Path (npm root --global) '@anthropic-ai\claude-code\bin\claude.exe'
           if (-not (Test-Path $env:DESKCREW_CLAUDE)) { throw "claude.exe가 없음: $env:DESKCREW_CLAUDE" }
-          $app = Start-Process 'node_modules\electron\dist\electron.exe' '.' -PassThru
+          & $env:DESKCREW_CLAUDE --version
+          node -e "require('electron')" # 처음이면 Electron을 받음
+          $app = Start-Process (node -p "require('electron')") '.' -PassThru
+          $null = $app.Handle # 끝난 뒤에도 ExitCode를 읽을 수 있게
           if (-not $app.WaitForExit(120000)) { $app.Kill(); Write-Output '시간 초과' }
           Get-Content "$env:DESKCREW_SELFTEST\result.json" -Encoding utf8
           if ($app.ExitCode -ne 0) { throw '창 점검 실패' }
@@ -51,9 +54,7 @@ jobs:
         if: always()
         with:
           name: check
-          path: |
-            check/result
-            windows/package-lock.json
+          path: check/result
       - uses: actions/upload-artifact@v7
         with:
           name: Desk-Crew-Windows
