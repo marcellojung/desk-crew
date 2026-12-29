@@ -5,16 +5,20 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const zlib = require('node:zlib')
-const { founders, defaultCommon, limits, systemPrompt } = require('../core/employee')
-const { Settings, firstProfile, profileProblem } = require('../core/settings')
-const { listPacks, portrait } = require('../core/packs')
-const { loadJSON, saveJSON } = require('../core/files')
-const { promptWithHistory } = require('../core/conversation')
-const references = require('../core/references')
-const { kindOf, readDocument, wrap, Unreadable } = require('../core/document')
-const claude = require('../core/claude')
-const shelf = require('../core/shelf')
-const { work } = require('../core/work')
+
+// DESKCREW_APP을 정하면 설치된 앱의 파일을 시험합니다
+const app = process.env.DESKCREW_APP ?? path.join(__dirname, '..')
+const core = name => require(path.join(app, 'core', name))
+const { founders, defaultCommon, limits, systemPrompt } = core('employee')
+const { Settings, firstProfile, profileProblem } = core('settings')
+const { listPacks, portrait } = core('packs')
+const { loadJSON, saveJSON } = core('files')
+const { promptWithHistory } = core('conversation')
+const references = core('references')
+const { kindOf, readDocument, wrap, Unreadable } = core('document')
+const claude = core('claude')
+const shelf = core('shelf')
+const { work } = core('work')
 
 const root = path.join(__dirname, '..', '..')
 let box
@@ -213,7 +217,7 @@ describe('문서 읽기', () => {
     assert.equal(await read(book), '[시트 비용]\n날짜 |  | 금액\n2025-12-09 | 2025-12-09 12:00 | 3700')
   })
 
-  const hasPDF = (() => { try { return Boolean(require.resolve('pdfjs-dist/package.json')) } catch { return false } })()
+  const hasPDF = (() => { try { return Boolean(require.resolve('pdfjs-dist/package.json', { paths: [app] })) } catch { return false } })()
   test('글꼴이 들어 있지 않은 한글 PDF도 쪽을 나눠 읽는다', { skip: !hasPDF && 'npm install을 하면 확인함' }, async () => {
     const page = text => {
       const hex = Buffer.from(text, 'utf16le').swap16().toString('hex')

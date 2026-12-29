@@ -38,7 +38,7 @@ jobs:
           Get-Content "$env:DESKCREW_SELFTEST\result.json" -Encoding utf8
           if ($app.ExitCode -ne 0) { throw '창 점검 실패' }
       - run: npm run dist
-      - name: 설치 파일로 설치해서 켜 보기
+      - name: 설치 파일로 설치해서 켜 보고 시험
         run: |
           $env:DESKCREW_HOME = "${{ github.workspace }}\check\installed"
           Start-Process (Get-Item dist\Desk-Crew-Setup-*.exe).FullName '/S' -Wait
@@ -50,6 +50,10 @@ jobs:
             Start-Sleep -Milliseconds 200
           }
           $app.Kill()
+          $env:DESKCREW_APP = Join-Path (Split-Path $exe) 'resources\app'
+          $env:ELECTRON_RUN_AS_NODE = '1'
+          & $exe test\core.test.js | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw '설치한 앱의 파일이 시험을 통과하지 못함' }
       - uses: actions/upload-artifact@v7
         if: always()
         with:
