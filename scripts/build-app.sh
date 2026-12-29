@@ -8,6 +8,7 @@ rm -rf "$APP" build/AppIcon.iconset
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/AppIcon.iconset
 cp .build/release/DeskCrew "$APP/Contents/MacOS/DeskCrew"
 cp -R Resources/Characters "$APP/Contents/Resources/Characters"
+cp Resources/fields.json "$APP/Contents/Resources/fields.json"
 for size in 16 32 128 256 512; do
   sips -z $size $size Resources/AppIcon.png --out "build/AppIcon.iconset/icon_${size}x${size}.png" >/dev/null
   sips -z $((size * 2)) $((size * 2)) Resources/AppIcon.png --out "build/AppIcon.iconset/icon_${size}x${size}@2x.png" >/dev/null

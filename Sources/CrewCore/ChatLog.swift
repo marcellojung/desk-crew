@@ -10,13 +10,16 @@ public struct ChatMessage: Codable, Hashable, Identifiable, Sendable {
     public let date: Date
     /// 중지했거나 오류로 끝까지 받지 못한 답
     public var isPartial: Bool
+    /// 이 답을 쓰면서 열어 본 자료의 원본 경로
+    public var sources: [String]?
 
-    public init(id: UUID = UUID(), author: Author, text: String, date: Date = Date(), isPartial: Bool = false) {
+    public init(id: UUID = UUID(), author: Author, text: String, date: Date = Date(), isPartial: Bool = false, sources: [String]? = nil) {
         self.id = id
         self.author = author
         self.text = text
         self.date = date
         self.isPartial = isPartial
+        self.sources = sources
     }
 }
 

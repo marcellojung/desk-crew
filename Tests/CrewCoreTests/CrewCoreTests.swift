@@ -98,6 +98,173 @@ struct StaffSettingsTests {
     }
 }
 
+@Suite("분야")
+struct FieldTests {
+    @Test("분야마다 저장할 수 있는 역할·지침·예시 질문이 있고, 골라도 이름과 자료 폴더는 그대로다")
+    func templates() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let fields = try Field.load(root.appendingPathComponent("Resources/fields.json"))
+        #expect(fields.count >= 2 && Set(fields.map(\.name)).count == fields.count)
+        for field in fields {
+            var profile = StaffSettings.Profile(Employee.founders[0])
+            profile.references = ["/자료"]
+            profile.adopt(field)
+            #expect(profile.problem == nil && profile.name == "코코" && profile.references == ["/자료"], "\(field.name)")
+            #expect(profile.exampleLines == field.examples && !field.references.isEmpty, "\(field.name)")
+        }
+    }
+}
+
+@Suite("참고 자료")
+struct ReferenceTests {
+    /// 시험이 끝나면 지우는 빈 폴더
+    final class Sandbox {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("reference-\(UUID().uuidString)")
+        deinit { try? FileManager.default.removeItem(at: folder) }
+
+        @discardableResult
+        func put(_ path: String, _ data: Data) throws -> URL {
+            let file = folder.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: file)
+            return file
+        }
+
+        @discardableResult
+        func put(_ path: String, _ text: String) throws -> URL { try put(path, Data(text.utf8)) }
+
+        /// XML을 압축해 문서를 만듭니다
+        func document(_ path: String, _ entries: [String: String]) throws -> URL {
+            let parts = "parts-\(UUID().uuidString)", file = folder.appendingPathComponent(path)
+            for (name, text) in entries { try put("\(parts)/\(name)", text) }
+            let zip = Process()
+            zip.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+            zip.arguments = ["-q", "-r", file.path, "."]
+            zip.currentDirectoryURL = folder.appendingPathComponent(parts)
+            try zip.run()
+            zip.waitUntilExit()
+            try FileManager.default.removeItem(at: folder.appendingPathComponent(parts))
+            return file
+        }
+    }
+
+    func text(_ file: URL) throws -> String { try DocumentText.read(file, as: #require(DocumentText.kind(of: file))) }
+
+    @Test("워드·파워포인트·한글 문서의 문단과 표를 읽는다")
+    func paragraphs() throws {
+        let box = Sandbox()
+        let word = try box.document("규정.docx", ["word/document.xml": """
+            <w:document xmlns:w="w"><w:body><w:p><w:r><w:t>연차 </w:t></w:r><w:r><w:t>규정</w:t></w:r></w:p>
+            <w:tbl><w:tr><w:tc><w:p><w:r><w:t>1년차</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>11일</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>
+            """])
+        #expect(try text(word) == "연차 규정\n1년차 | 11일 | \n")
+        let slide = { (text: String) in "<p:sld xmlns:p=\"p\" xmlns:a=\"a\"><a:p><a:r><a:t>\(text)</a:t></a:r></a:p></p:sld>" }
+        let slides = try box.document("소개.pptx", ["ppt/slides/slide10.xml": slide("끝"), "ppt/slides/slide2.xml": slide("처음"), "ppt/slides/_rels/slide2.xml.rels": "<x/>"])
+        #expect(try text(slides) == "[슬라이드 1]\n처음\n\n\n[슬라이드 2]\n끝\n")
+        let hangul = try box.document("공문.hwpx", ["Contents/section0.xml": "<hs:sec xmlns:hs=\"s\" xmlns:hp=\"p\"><hp:p><hp:run><hp:t>시행일</hp:t></hp:run></hp:p></hs:sec>"])
+        #expect(try text(hangul) == "시행일\n")
+    }
+
+    @Test("엑셀은 시트 이름과 열 자리를 지키고, 날짜는 날짜로 읽는다")
+    func sheets() throws {
+        let box = Sandbox()
+        let book = try box.document("비용.xlsx", [
+            "xl/workbook.xml": "<workbook xmlns:r=\"r\"><sheets><sheet name=\"비용\" sheetId=\"1\" r:id=\"rId7\"/></sheets></workbook>",
+            "xl/_rels/workbook.xml.rels": "<Relationships><Relationship Id=\"rId7\" Target=\"worksheets/sheet1.xml\"/></Relationships>",
+            "xl/sharedStrings.xml": "<sst><si><t>날짜</t></si><si><r><t>금</t></r><r><t>액</t></r><rPh><t>읽는 법</t></rPh></si></sst>",
+            "xl/styles.xml": "<styleSheet><numFmts><numFmt numFmtId=\"170\" formatCode=\"yyyy&quot;년&quot; m\"/><numFmt numFmtId=\"171\" formatCode=\"[Red]#,##0&quot;day&quot;\"/></numFmts><cellXfs><xf numFmtId=\"0\"/><xf numFmtId=\"14\"/><xf numFmtId=\"170\"/><xf numFmtId=\"171\"/></cellXfs></styleSheet>",
+            "xl/worksheets/sheet1.xml": """
+                <worksheet><sheetData><row><c r="A1" t="s"><v>0</v></c><c r="C1" t="s"><v>1</v></c></row>
+                <row><c r="A2" s="1"><v>46000</v></c><c r="B2" s="2"><v>46000.5</v></c><c r="C2" s="3"><v>3700</v></c><c r="D2"/></row><row/></sheetData></worksheet>
+                """,
+        ])
+        #expect(try text(book) == "[시트 비용]\n날짜 |  | 금액\n2025-12-09 | 2025-12-09 12:00 | 3700")
+    }
+
+    @Test("윈도우에서 만든 한글 글 파일도 읽고, 그림·비밀 열쇠·깨진 문서는 읽지 않는다")
+    func plain() throws {
+        let box = Sandbox()
+        let korean = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.dosKorean.rawValue)))
+        let windows = try box.put("메모.txt", #require("환불 규정".data(using: korean)))
+        let wide = try box.put("메모2.txt", #require("환불".data(using: .utf16)))
+        #expect(try text(windows) == "환불 규정")
+        #expect(try text(wide) == "환불")
+        for file in [try box.put("로고.png", Data([0x89, 0x50, 0, 1])), try box.put("server.pem", "KEY"), try box.put("id_rsa", "KEY")] {
+            #expect(DocumentText.kind(of: file) == nil, "\(file.lastPathComponent)")
+        }
+        let broken = try box.put("깨짐.docx", "아님")
+        #expect(throws: DocumentText.Unreadable.self) { try text(broken) }
+        let lines = DocumentText.wrap(String(repeating: "낱말 ", count: 200) + "\n짧은 줄").split(separator: "\n")
+        #expect(lines.allSatisfy { $0.count <= 300 } && lines.last == "짧은 줄" && lines.count == 3)
+    }
+
+    @Test("자료함은 바뀐 것만 다시 바꾸고, 숨긴 파일과 바로가기는 빼며, 원본은 그대로 둔다")
+    func sync() throws {
+        let box = Sandbox(), manager = FileManager.default
+        try box.put("밖/비밀.txt", "비밀")
+        try box.put("원본/요금.txt", "3,700원")
+        try box.put("원본/하위/공문.rtf", #"{\rtf1 hello}"#)
+        try box.put("원본/.env", "PASSWORD=1")
+        try box.put("원본/node_modules/a.js", "x")
+        try box.put("원본/로고.png", Data([0, 1]))
+        let source = box.folder.appendingPathComponent("원본")
+        try manager.createSymbolicLink(at: source.appendingPathComponent("바로가기.txt"), withDestinationURL: box.folder.appendingPathComponent("밖/비밀.txt"))
+        try manager.createSymbolicLink(at: source.appendingPathComponent("바로가기"), withDestinationURL: box.folder.appendingPathComponent("밖"))
+        let library = ReferenceLibrary(folder: box.folder.appendingPathComponent("자료함")), sources = [source.path]
+        func files() -> Set<String> { Set((manager.enumerator(atPath: library.folder.path)?.allObjects as? [String] ?? []).filter { ($0 as NSString).pathExtension != "" }) }
+
+        #expect(try library.sync(sources).isEmpty)
+        #expect(files() == ["원본/요금.txt", "원본/하위/공문.rtf.txt", "원본/_읽지 못한 파일.txt"])
+        #expect(try String(contentsOf: library.folder.appendingPathComponent("원본/_읽지 못한 파일.txt"), encoding: .utf8).contains("로고.png"))
+
+        // 읽은 사본에서 원본 찾기
+        func original(_ path: String) -> String? { library.original(of: library.folder.appendingPathComponent(path).path, in: sources) }
+        #expect(original("원본/요금.txt") == source.appendingPathComponent("요금.txt").path)
+        #expect(original("원본/하위/공문.rtf.txt") == source.appendingPathComponent("하위/공문.rtf").path)
+        #expect(original("원본/_읽지 못한 파일.txt") == nil && original("원본/../../밖/비밀.txt") == nil)
+
+        var converted = 0
+        try library.sync(sources) { _, _ in converted += 1 }
+        #expect(converted == 0)
+        try "4,000원".write(to: source.appendingPathComponent("요금.txt"), atomically: true, encoding: .utf8)
+        try manager.setAttributes([.modificationDate: Date(timeIntervalSinceNow: 5)], ofItemAtPath: source.appendingPathComponent("요금.txt").path)
+        try manager.removeItem(at: source.appendingPathComponent("하위/공문.rtf"))
+        try library.sync(sources) { _, _ in converted += 1 }
+        #expect(converted == 1 && files() == ["원본/요금.txt", "원본/_읽지 못한 파일.txt"])
+        #expect(try String(contentsOf: library.folder.appendingPathComponent("원본/요금.txt"), encoding: .utf8) == "4,000원")
+
+        // 폴더가 없어지면 알리고, 연결을 끊으면 사본을 지움
+        #expect(try library.sync(sources + ["/없는/폴더"]) == ["폴더"])
+        try library.sync([])
+        #expect(files().isEmpty && manager.fileExists(atPath: source.appendingPathComponent("요금.txt").path))
+    }
+
+    @Test("이름이 같은 폴더는 번호로 나누고, 홈 전체나 시스템 폴더는 연결하지 못한다")
+    func folders() {
+        #expect(ReferenceFolder.names(["/a/자료", "/b/자료", "/c/규정"]) == ["자료", "자료 2", "규정"])
+        let home = URL(fileURLWithPath: "/Users/a")
+        for path in ["/", "/Users", "/Users/a", "/Users/a/Library/Mail"] { #expect(ReferenceFolder.problem(URL(fileURLWithPath: path), home: home) != nil, "\(path)") }
+        for path in ["/Users/a/Documents/자료", "/Volumes/USB", "/Users/ab"] { #expect(ReferenceFolder.problem(URL(fileURLWithPath: path), home: home) == nil, "\(path)") }
+    }
+
+    @Test("연결한 직원만 자료를 읽을 수 있다고 알리고, 공통 자료는 모두가 함께 쓴다")
+    func settings() throws {
+        let (coder, planner) = (Employee.founders[0], Employee.founders[1])
+        var settings = StaffSettings()
+        settings.set(.init(name: "코코", role: coder.role, instructions: coder.instructions, references: ["/a/규정", "/공통"]), for: coder)
+        #expect(settings.apply(to: planner).systemPrompt(common: "").contains("대화만") && settings.apply(to: planner).references.isEmpty)
+        settings.sharedReferences = ["/공통"]
+        #expect(settings.apply(to: coder).references == ["/a/규정", "/공통"] && settings.apply(to: planner).references == ["/공통"])
+        let prompt = settings.apply(to: coder).systemPrompt(common: "", missing: ["공통"])
+        #expect(prompt.contains("안에 있습니다: '규정'\n") && prompt.contains("열 수 없습니다") && !prompt.contains("대화만"))
+        #expect(settings.apply(to: coder).suggestions == coder.suggestions)
+        #expect(try JSONDecoder().decode(StaffSettings.self, from: JSONEncoder().encode(settings)) == settings)
+        settings.sharedReferences = []
+        settings.set(.init(coder), for: coder)
+        #expect(settings == StaffSettings())
+    }
+}
+
 @Suite("캐릭터 세트")
 struct CharacterPackTests {
     let coder = Employee.founders[0]
@@ -200,6 +367,14 @@ struct ClaudeCommandTests {
         #expect(ClaudeCommand.input("a/b") == "a/b")
     }
 
+    @Test("자료를 연결한 직원은 읽는 도구만 쓰고 자료함 밖은 읽지 못한다")
+    func references() throws {
+        let arguments = ClaudeCommand.arguments(systemPrompt: prompt, session: .new("a"), readsReferences: true)
+        let tools = try #require(arguments.firstIndex(of: "--tools"))
+        #expect(arguments[tools + 1] == "Read,Grep,Glob" && arguments.contains("--restricted") && arguments.contains("dontAsk"))
+        #expect(arguments.contains("--safe-mode") && arguments.contains("--strict-mcp-config") && !arguments.contains("--add-dir"))
+    }
+
     @Test("설치 위치를 순서대로 찾고, 없으면 nil")
     func locate() {
         #expect(ClaudeCommand.locate(home: "/h") { $0 == "/opt/homebrew/bin/claude" } == "/opt/homebrew/bin/claude")
@@ -227,6 +402,17 @@ struct StreamTests {
         #expect(parse(#"{"type":"result","subtype":"success","is_error":true,"result":"Please run /login"}"#) == .failed("Please run /login"))
         #expect(parse(#"{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["No conversation found with session ID: x"]}"#) == .failed("No conversation found with session ID: x"))
         #expect(parse(#"{"type":"system"}"#) == nil && parse("깨진 줄") == nil)
+    }
+
+    @Test("자료를 찾고 여는 중인지와, 실제로 연 자료를 읽는다")
+    func references() {
+        #expect(parse(#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"/a/요금표.pdf.txt"}}]}}"#) == .looking("‘요금표.pdf’ 읽는 중"))
+        #expect(parse(#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Grep","input":{"pattern":"요금"}}]}}"#) == .looking("자료에서 찾는 중"))
+        #expect(parse(#"{"type":"assistant","message":{"content":[{"type":"text","text":"답"}]}}"#) == nil)
+        #expect(parse(#"{"type":"user","message":{},"tool_use_result":{"type":"text","file":{"filePath":"/a/요금표.pdf.txt","content":"x"}}}"#) == .read("/a/요금표.pdf.txt"))
+        #expect(parse(#"{"type":"user","message":{},"tool_use_result":"Error: outside"}"#) == nil)
+        #expect(StreamEvent.documentName("/a/메모.txt") == "메모.txt" && StreamEvent.documentName("/a/main.swift") == "main.swift")
+        #expect(ChatFailure(message: "error: unknown option '--restricted'") == .outdated)
     }
 
     @Test("한 바이트씩 와도 한글이 깨지지 않는다")

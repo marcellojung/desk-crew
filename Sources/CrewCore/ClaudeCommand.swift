@@ -11,13 +11,16 @@ public enum ClaudeCommand {
     ///
     /// 도구가 없어도 글 속의 `@파일경로`는 Claude Code가 읽어 붙이므로(2.1.355에서 확인) 읽기 거부 규칙으로 막습니다.
     /// `--disallowedTools Read`로는 막히지 않습니다.
-    public static func arguments(systemPrompt: String, session: Session) -> [String] {
+    ///
+    /// 자료를 연결한 직원은 찾아 읽는 도구만 켜고, `--restricted`로 실행 폴더(자료함) 밖과 바로가기 너머를 막습니다(2.1.358에서 확인).
+    public static func arguments(systemPrompt: String, session: Session, readsReferences: Bool = false) -> [String] {
         var arguments = [
             "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-            "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--safe-mode", "--disable-slash-commands", "--no-chrome",
-            "--settings", #"{"permissions":{"deny":["Read"]}}"#,
+            "--tools", readsReferences ? "Read,Grep,Glob" : "",
+            "--strict-mcp-config", "--setting-sources", "", "--safe-mode", "--disable-slash-commands", "--no-chrome",
             "--system-prompt", systemPrompt,
         ]
+        arguments += readsReferences ? ["--restricted", "--permission-mode", "dontAsk"] : ["--settings", #"{"permissions":{"deny":["Read"]}}"#]
         switch session {
         case .new(let id): arguments += ["--session-id", id]
         case .resume(let id): arguments += ["--resume", id]

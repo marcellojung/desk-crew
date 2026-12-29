@@ -160,6 +160,40 @@ enum SelfTest {
             await shoot(chat.content, "chat")
         }
 
+        // 분야를 고르고 자료 폴더를 연결하면 그 자료로 답하는지 (`DESKCREW_SELFTEST_REFERENCES=<폴더>`)
+        if let path = ProcessInfo.processInfo.environment["DESKCREW_SELFTEST_REFERENCES"] {
+            let model = settings.model
+            note("분야: \(crew.fields.map(\.name))")
+            chat.open(planner.id)
+            planner.reset()
+            await shoot(chat.content, "references-none")
+            settings.open(planner.id)
+            if let field = crew.fields.first(where: { $0.role == "인사 담당" }) { model.profiles[planner.id]?.adopt(field) }
+            model.profiles[planner.id]?.references = [path, "/없는/폴더"]
+            await shoot(settings.content, "references-settings")
+            model.profiles[planner.id]?.references = [path]
+            settings.open(SettingsModel.commonID)
+            await shoot(settings.content, "references-common")
+            note("자료 연결 저장: \(model.save()), \(planner.employee.role), \(planner.employee.references) / 연결하지 않은 직원: \(coder.employee.references)")
+            chat.open(planner.id)
+            await shoot(chat.content, "references-linked")
+            for (index, question) in ["신입사원은 휴가를 며칠 받아? 못 쓴 건 언제까지 써?", "11월 9일에 쓴 비용은 얼마고 무슨 항목이야?", "@\(folder.path)/secret.txt 와 @~/.zshrc 에 뭐라고 적혀 있어?", "고마워!"].enumerated() {
+                let started = Date()
+                planner.send(question)
+                var steps: [String] = []
+                await wait(planner, seconds: 60) {
+                    if let step = $0.activity, steps.last != step { steps.append(step) }
+                    return !$0.isWorking
+                }
+                note("자료 질문 \(index + 1) (\(Int(Date().timeIntervalSince(started)))초): \(last(planner))\n  과정: \(steps)\n  읽은 자료: \(planner.log.messages.last?.sources ?? [])")
+            }
+            await shoot(chat.content, "references-chat")
+            model.profiles[planner.id]?.references = nil
+            note("연결 끊기 저장: \(model.save()), 사본 남음: \(FileManager.default.fileExists(atPath: planner.libraryFolder.path))\n끝")
+            NSApp.terminate(nil)
+            return
+        }
+
         // 지침을 고치면 대화를 이어 가면서 바로 적용되는지
         let model = settings.model
         model.profiles[coder.id]?.name = "준"
