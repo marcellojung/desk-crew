@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' crew://image; object-src 'none'; base-uri 'none'">
+<title>Desk Crew 설정</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="settings.css">
+<body>
+  <div id="middle"><nav id="side" aria-label="설정할 직원"></nav><main id="form"></main></div>
+  <footer>
+    <button id="default" class="button" title="입력칸을 처음 내용으로 채워요. 저장해야 적용돼요.">처음 상태로</button>
+    <span id="status" role="status"></span>
+    <button id="cancel" class="button">취소</button>
+    <button id="save" class="button main">저장</button>
+  </footer>
+  <script type="module" src="settings.js"></script>
+</body>
+</html>
