@@ -9,7 +9,7 @@ function draggable(node, isFace) {
   node.addEventListener('pointerdown', event => {
     if (event.button !== 0 || event.target.closest('button')) return
     node.setPointerCapture(event.pointerId)
-    crew.startDrag()
+    crew.startDrag({ x: event.clientX, y: event.clientY })
     const end = () => {
       node.removeEventListener('pointerup', end)
       node.removeEventListener('pointercancel', end)

@@ -147,15 +147,18 @@ function followPointer() {
   }
 }
 
-function startDrag() {
+/** @param pressed 창 안에서 누른 자리. 이 부탁이 오는 사이에도 마우스가 움직이므로 지금 자리를 쓰지 않습니다. */
+function startDrag(pressed) {
   const { x, y } = windows.shelf.getBounds()
-  shelf.drag = { start: screen.getCursorScreenPoint(), origin: { x, y }, isMoved: false }
+  if (!Number.isFinite(pressed?.x) || !Number.isFinite(pressed?.y)) return
+  shelf.drag = { start: { x: x + Math.round(pressed.x), y: y + Math.round(pressed.y) }, origin: { x, y }, isMoved: false }
   clearInterval(shelf.timer)
   shelf.timer = setInterval(followPointer, 16)
 }
 
 /** @returns 끌었으면 true, 제자리에서 눌렀다 뗐으면 false */
 function endDrag() {
+  if (shelf.drag) followPointer() // 놓은 자리까지 옮김
   const isMoved = shelf.drag?.isMoved === true
   shelf.drag = null
   clearInterval(shelf.timer)
@@ -340,6 +343,7 @@ handle('shelf:menu', () => {
   shelf.isMenuOpen = true
   // 초점이 없는 창의 메뉴는 다른 곳을 눌러도 닫히지 않을 수 있어, 메뉴가 열린 동안만 초점을 받습니다
   window.setFocusable(true)
+  window.setSkipTaskbar(true) // 초점을 받게 하면 작업 표시줄에 나타나므로
   window.focus()
   shelfMenu().popup({ window, callback: () => {
     shelf.isMenuOpen = false
