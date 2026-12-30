@@ -1,0 +1,36 @@
+{
+  "name": "desk-crew",
+  "productName": "Desk Crew",
+  "version": "0.1.0",
+  "description": "화면 아래 선반에 앉은 AI 직원들과 대화하는 앱",
+  "author": "Desk Crew",
+  "license": "MIT",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "dist": "electron-builder --win --publish never"
+  },
+  "dependencies": {
+    "pdfjs-dist": "6.5.438"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "local.deskcrew.windows",
+    "artifactName": "Desk-Crew-Setup-${version}.${ext}",
+    "files": ["main.js", "preload.js", "core", "ui", "!node_modules/@napi-rs/**", "!node_modules/pdfjs-dist/{build,web,types}/**", "!node_modules/pdfjs-dist/**/*.map"],
+    "asar": false,
+    "extraResources": [
+      { "from": "../Resources/Characters", "to": "Characters" },
+      { "from": "../Resources/fields.json", "to": "fields.json" },
+      { "from": "../Resources/AppIcon.png", "to": "AppIcon.png" }
+    ],
+    "electronLanguages": ["ko", "en-US"],
+    "win": { "target": { "target": "nsis", "arch": "x64" }, "icon": "../Resources/AppIcon.png" },
+    "nsis": { "oneClick": true, "perMachine": false, "shortcutName": "Desk Crew", "deleteAppDataOnUninstall": false }
+  }
+}

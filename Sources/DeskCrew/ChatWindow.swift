@@ -116,7 +116,7 @@ private struct ConversationView: View {
                     ForEach(conversation.log.messages) { Bubble(message: $0) }
                     if conversation.isWorking {
                         if conversation.reply.isEmpty {
-                            Label("생각하고 있어요", systemImage: "ellipsis.bubble")
+                            Label(conversation.activity ?? "생각하고 있어요", systemImage: conversation.activity == nil ? "ellipsis.bubble" : "doc.text.magnifyingglass")
                                 .font(.system(size: 12))
                                 .foregroundStyle(.secondary)
                         } else {
@@ -152,7 +152,7 @@ private struct ConversationView: View {
             Button("지침", systemImage: "slider.horizontal.3") { openSettings(conversation.id) }
                 .labelStyle(.titleAndIcon)
                 .buttonStyle(.borderless)
-                .help("이름, 역할, 지침 고치기")
+                .help("이름, 분야, 지침, 참고 자료 고치기")
             Button("새 대화", systemImage: "square.and.pencil") { confirmingReset = true }
                 .labelStyle(.titleAndIcon)
                 .buttonStyle(.borderless)
@@ -171,6 +171,20 @@ private struct ConversationView: View {
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.capsule)
             }
+            references
+        }
+    }
+
+    @ViewBuilder private var references: some View {
+        let folders = ReferenceFolder.names(conversation.employee.references)
+        if folders.isEmpty {
+            Button("내 자료 폴더를 연결하면 그 자료로 답해요", systemImage: "folder.badge.plus") { openSettings(conversation.id) }
+                .buttonStyle(.link)
+                .font(.system(size: 12))
+        } else {
+            Label("연결한 자료: \(folders.joined(separator: ", "))", systemImage: "folder")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -225,6 +239,12 @@ private struct Bubble: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
             .background(mine ? Color.accentPurple.opacity(0.75) : .white.opacity(0.09), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            if let sources = message.sources {
+                SourceList(paths: sources)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 4)
+            }
             if !mine, !isLive {
                 HStack(spacing: 8) {
                     if message.isPartial { Text("끝까지 받지 못한 답이에요") }

@@ -12,6 +12,7 @@ final class SettingsModel {
     var selected = Employee.founders[0].id
     var profiles: [String: StaffSettings.Profile] = [:]
     var common = ""
+    var sharedReferences: [String] = []
     var saveError: String?
 
     init(crew: Crew) {
@@ -23,11 +24,14 @@ final class SettingsModel {
     func reload() {
         for founder in Employee.founders { profiles[founder.id] = crew.settings.profile(of: founder, in: crew.characterSet) }
         common = crew.settings.common
+        sharedReferences = crew.settings.sharedReferences
         saveError = nil
     }
 
     func isEdited(_ id: String) -> Bool {
-        guard let founder = Employee.founders.first(where: { $0.id == id }) else { return common != crew.settings.common }
+        guard let founder = Employee.founders.first(where: { $0.id == id }) else {
+            return common != crew.settings.common || sharedReferences != crew.settings.sharedReferences
+        }
         return profiles[id] != crew.settings.profile(of: founder, in: crew.characterSet)
     }
 
@@ -51,6 +55,7 @@ final class SettingsModel {
         var next = crew.settings
         for founder in Employee.founders { if let profile = profiles[founder.id] { next.set(profile, for: founder, in: crew.characterSet) } }
         next.setCommon(common)
+        next.sharedReferences = sharedReferences
         do {
             try crew.save(next)
             reload()
@@ -62,7 +67,7 @@ final class SettingsModel {
     }
 
     func isDefault(_ id: String) -> Bool {
-        guard let founder = Employee.founders.first(where: { $0.id == id }) else { return common == Employee.defaultCommon }
+        guard let founder = Employee.founders.first(where: { $0.id == id }) else { return common == Employee.defaultCommon && sharedReferences.isEmpty }
         return profiles[id] == StaffSettings.Profile(founder, in: crew.characterSet)
     }
 
@@ -72,6 +77,7 @@ final class SettingsModel {
             profiles[id] = StaffSettings.Profile(founder, in: crew.characterSet)
         } else {
             common = Employee.defaultCommon
+            sharedReferences = []
         }
     }
 }
@@ -84,7 +90,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     init(crew: Crew) {
         model = SettingsModel(crew: crew)
         window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 720, height: 560), styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            contentRect: CGRect(x: 0, y: 0, width: 720, height: 680), styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered, defer: true)
         super.init()
         window.title = "Desk Crew 설정"
@@ -182,11 +188,15 @@ struct SettingsView: View {
             HStack(spacing: 0) {
                 sidebar
                 Divider()
-                Group {
-                    if model.selected == SettingsModel.commonID { commonForm } else { employeeForm }
+                GeometryReader { area in
+                    ScrollView {
+                        Group {
+                            if model.selected == SettingsModel.commonID { commonForm } else { employeeForm }
+                        }
+                        .padding(18)
+                        .frame(minHeight: area.size.height, alignment: .topLeading)
+                    }
                 }
-                .padding(18)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .id(model.selected)
             }
             Divider()
@@ -203,7 +213,7 @@ struct SettingsView: View {
                     CharacterView(employee: conversation.employee)
                 }
             }
-            SidebarRow(title: "모든 직원", detail: "공통 지침", isEdited: model.isEdited(SettingsModel.commonID), isSelected: model.selected == SettingsModel.commonID) {
+            SidebarRow(title: "모든 직원", detail: "공통 지침과 자료", isEdited: model.isEdited(SettingsModel.commonID), isSelected: model.selected == SettingsModel.commonID) {
                 model.selected = SettingsModel.commonID
             } icon: {
                 Image(systemName: "person.3.fill").font(.system(size: 18)).foregroundStyle(.secondary)
@@ -242,10 +252,27 @@ struct SettingsView: View {
                     Text("역할").font(.headline)
                     TextField("역할", text: profile.role).textFieldStyle(.roundedBorder).accessibilityLabel("역할")
                 }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("분야").font(.headline)
+                    Menu("고르기") {
+                        ForEach(model.crew.fields) { field in
+                            Button(field.name) { profile.wrappedValue.adopt(field) }
+                        }
+                    }
+                    .fixedSize()
+                    .help("분야에 맞는 역할, 지침, 예시 질문으로 채워요. 저장해야 적용돼요.")
+                }
             }
             editor("지침", detail: "내 상황, 원하는 답의 형식, 하지 말아야 할 것을 적어 주세요. 한 줄에 하나씩 적으면 잘 지켜요.", text: profile.instructions)
+            ReferencePicker(
+                detail: "연결한 폴더의 글을 찾아 읽고 답해요. 원본은 고치지 않아요. 넣으면 좋은 것: \(suggestedReferences).",
+                folders: Binding(get: { profile.wrappedValue.references ?? [] }, set: { profile.wrappedValue.references = $0.isEmpty ? nil : $0 }))
             examplesEditor
         }
+    }
+
+    private var suggestedReferences: String {
+        model.crew.fields.first { $0.role == profile.wrappedValue.role }?.references ?? "늘 찾아보는 규정, 양식, 잘 쓴 결과물"
     }
 
     private var examplesEditor: some View {
@@ -277,7 +304,10 @@ struct SettingsView: View {
     }
 
     private var commonForm: some View {
-        editor("모든 직원 공통 지침", detail: "세 직원 모두에게 직원별 지침과 함께 적용돼요. 말투나 답의 길이처럼 공통으로 원하는 것을 적어 주세요.", text: $model.common)
+        VStack(alignment: .leading, spacing: 12) {
+            editor("모든 직원 공통 지침", detail: "세 직원 모두에게 직원별 지침과 함께 적용돼요. 말투나 답의 길이처럼 공통으로 원하는 것을 적어 주세요.", text: $model.common)
+            ReferencePicker(detail: "세 직원이 모두 읽는 자료예요. 회사 소개나 용어집처럼 함께 쓰는 것을 연결하세요.", folders: $model.sharedReferences)
+        }
     }
 
     private func editor(_ title: String, detail: String, text: Binding<String>) -> some View {
@@ -293,10 +323,11 @@ struct SettingsView: View {
                 .lineSpacing(3)
                 .scrollContentBackground(.hidden)
                 .padding(8)
+                .frame(minHeight: 150)
                 .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
                 .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color(nsColor: .separatorColor)) }
                 .accessibilityLabel(title)
-            Label("지침은 메시지와 함께 Claude로 전송돼요. 비밀번호나 고객 정보는 적지 마세요.", systemImage: "info.circle")
+            Label("지침과 직원이 읽은 자료는 Claude로 전송돼요. 비밀번호나 고객 정보는 넣지 마세요.", systemImage: "info.circle")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

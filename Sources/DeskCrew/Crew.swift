@@ -27,6 +27,8 @@ final class Conversation: Identifiable {
     private(set) var log: ChatLog
     /// 받는 중인 답
     private(set) var reply = ""
+    /// 답을 쓰기 전에 하는 일 (자료 준비, 찾기)
+    private(set) var activity: String?
     private(set) var isWorking = false
     private(set) var notice: String?
     /// 보지 않은 답이 있음
@@ -35,19 +37,27 @@ final class Conversation: Identifiable {
 
     @ObservationIgnored private let store: ChatLogStore
     @ObservationIgnored private let workspace: URL
+    @ObservationIgnored private let library: ReferenceLibrary
+    @ObservationIgnored private var preparing: Task<Void, Never>?
     @ObservationIgnored private var runner: ClaudeRunner?
+    /// 이번 답에서 열어 본 자료
+    @ObservationIgnored private var sources: [String] = []
     /// 지금 요청의 번호. 중지한 요청의 늦은 출력을 버립니다.
     @ObservationIgnored private var turn = 0
     @ObservationIgnored var isOnScreen: () -> Bool = { false }
 
-    init(employee: Employee, common: String, store: ChatLogStore, workspace: URL) {
+    init(employee: Employee, common: String, store: ChatLogStore, workspace: URL, library: ReferenceLibrary) {
         id = employee.id
         self.employee = employee
         self.common = common
         self.store = store
         self.workspace = workspace
+        self.library = library
         log = store.load(employee.id)
     }
+
+    /// 자체 점검용
+    var libraryFolder: URL { library.folder }
 
     var status: WorkStatus {
         if isWorking { return .working }
@@ -59,6 +69,7 @@ final class Conversation: Identifiable {
     func update(employee: Employee, common: String) {
         self.employee = employee
         self.common = common
+        if employee.references.isEmpty, !isWorking { library.clear() }
     }
 
     func markSeen() { if hasNews { hasNews = false } }
@@ -80,24 +91,65 @@ final class Conversation: Identifiable {
             return
         }
         turn += 1
-        let turn = turn
-        let systemPrompt = employee.systemPrompt(common: common)
+        reply = ""
+        sources = []
+        isWorking = true
+        let employee = employee
+        guard !employee.references.isEmpty else {
+            library.clear()
+            run(employee, executable, text, history: history, missing: [])
+            return
+        }
+        // 자료함을 최신으로 맞춘 뒤에 물어봅니다
+        let turn = turn, folders = employee.references, library = library
+        activity = "자료를 확인하고 있어요"
+        preparing = Task { [weak self] in
+            let result = await Task.detached(priority: .userInitiated) { [weak self] in
+                Result {
+                    try library.sync(folders) { done, total in
+                        guard done % 5 == 0 else { return }
+                        Task { @MainActor in
+                            guard let self, self.turn == turn, self.runner == nil else { return }
+                            self.activity = "자료를 읽기 좋게 바꾸고 있어요 (\(done + 1)/\(total))"
+                        }
+                    }
+                }
+            }.value
+            guard let self, self.turn == turn else { return }
+            self.preparing = nil
+            switch result {
+            case .success(let missing): self.run(employee, executable, text, history: history, missing: missing)
+            case .failure(let error): self.settle(failure: .other("자료를 준비하지 못했어요. \(error.localizedDescription)"))
+            }
+        }
+    }
+
+    private func run(_ employee: Employee, _ executable: String, _ text: String, history: [ChatMessage], missing: [String]) {
+        let turn = turn, folders = employee.references
+        let systemPrompt = employee.systemPrompt(common: common, missing: missing)
         let resumed = log.session(for: systemPrompt)
         let session = resumed ?? UUID().uuidString.lowercased()
-        reply = ""
-        isWorking = true
+        activity = nil
         var outcome: StreamEvent?
         let runner = ClaudeRunner()
         self.runner = runner
         do {
             try runner.start(
                 executable: executable,
-                arguments: ClaudeCommand.arguments(systemPrompt: systemPrompt, session: resumed.map { .resume($0) } ?? .new(session)),
+                arguments: ClaudeCommand.arguments(systemPrompt: systemPrompt, session: resumed.map { .resume($0) } ?? .new(session), readsReferences: !folders.isEmpty),
                 prompt: ClaudeCommand.input(resumed == nil ? ChatLog.promptWithHistory(text, history: history) : text),
-                folder: workspace,
+                folder: folders.isEmpty ? workspace : library.folder,
                 onEvent: { [weak self] event in
                     guard let self, self.turn == turn else { return }
-                    if case .text(let piece) = event { self.reply += piece } else { outcome = event }
+                    switch event {
+                    case .text(let piece): self.reply += piece
+                    case .looking(let what):
+                        self.reply = ""  // 찾기 전에 한 혼잣말은 답이 아님
+                        self.activity = what
+                    case .read(let path):
+                        if let original = self.library.original(of: path, in: folders), !self.sources.contains(original) { self.sources.append(original) }
+                    case .finished, .failed: outcome = event
+                    }
                 },
                 onExit: { [weak self] code, errors in
                     guard let self, self.turn == turn else { return }
@@ -124,6 +176,7 @@ final class Conversation: Identifiable {
 
     private func finish(_ text: String, session: String, systemPrompt: String) {
         isWorking = false
+        activity = nil
         reply = ""
         guard !text.isEmpty else {
             settle(failure: .other(""))
@@ -131,7 +184,7 @@ final class Conversation: Identifiable {
         }
         log.sessionID = session
         log.instructions = ChatLog.fingerprint(systemPrompt)
-        log.messages.append(ChatMessage(author: .employee, text: text))
+        log.messages.append(ChatMessage(author: .employee, text: text, sources: sources.isEmpty ? nil : sources))
         hasNews = !isOnScreen()
         save()
     }
@@ -139,6 +192,7 @@ final class Conversation: Identifiable {
     /// 끝까지 받지 못함: 받은 데까지 남기고, 다음에는 화면의 대화를 붙여 새로 시작합니다
     private func settle(failure: ChatFailure?) {
         isWorking = false
+        activity = nil
         log.sessionID = nil
         if !reply.isEmpty { log.messages.append(ChatMessage(author: .employee, text: reply, isPartial: true)) }
         reply = ""
@@ -149,6 +203,8 @@ final class Conversation: Identifiable {
     func stop() {
         guard isWorking else { return }
         turn += 1
+        preparing?.cancel()
+        preparing = nil
         runner?.stop()
         runner = nil
         settle(failure: nil)
@@ -176,6 +232,8 @@ final class Crew {
     private(set) var settings: StaffSettings
     /// 개인 그림 폴더에서 찾은 캐릭터 세트
     let characterSets: [CharacterPack]
+    /// 직원에게 맡길 수 있는 분야
+    let fields = Bundle.main.url(forResource: "fields", withExtension: "json").flatMap { try? Field.load($0) } ?? []
     @ObservationIgnored private let characterFolder: URL
     @ObservationIgnored private let settingsStore: StaffSettingsStore
 
@@ -194,7 +252,8 @@ final class Crew {
         self.settings = settings
         let set = characterSets.first { $0.name == settings.characterSet }
         conversations = Employee.founders.map {
-            Conversation(employee: settings.apply(to: $0, in: set), common: settings.common, store: store, workspace: home.appendingPathComponent("workspace"))
+            Conversation(employee: settings.apply(to: $0, in: set), common: settings.common, store: store, workspace: home.appendingPathComponent("workspace"),
+                library: ReferenceLibrary(folder: home.appendingPathComponent("library").appendingPathComponent($0.id)))
         }
         selected = Employee.founders[0].id
     }

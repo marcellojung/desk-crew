@@ -1,0 +1,37 @@
+body { display: flex; }
+nav { width: 212px; flex: none; padding: 14px 12px; display: flex; flex-direction: column; gap: 8px; background: var(--side); overflow: auto; }
+.card { width: 100%; gap: 8px; padding: 9px; border-radius: 14px; background: #ffffff0d; text-align: left; }
+.card:hover { background: #ffffff17; }
+.card[aria-current] { background: #7566ed6b; }
+.card .portrait { width: 56px; height: 56px; flex: none; }
+.card span.text { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.card b { font-size: 14px; }
+main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+header { height: 46px; flex: none; padding: 0 12px 0 16px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #ffffff1a; }
+header b { font-size: 15px; }
+header #role { flex: 1; }
+#messages { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; outline: none; }
+.welcome { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.welcome .portrait { width: 132px; height: 132px; }
+.welcome p { font-size: 14px; }
+.message { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 560px; }
+.message.mine { align-self: flex-end; align-items: flex-end; }
+.bubble { padding: 9px 12px; border-radius: 14px; background: #3f3f44; display: flex; flex-direction: column; gap: 8px; max-width: 100%; user-select: text; cursor: text; }
+.mine .bubble { background: #6256cb; }
+.bubble p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.bubble code { font-family: "Cascadia Mono", Consolas, "D2Coding", monospace; font-size: 12px; }
+.bubble p code { padding: 1px 4px; border-radius: 4px; background: #00000040; }
+.code { padding: 8px 10px 10px; border-radius: 10px; background: #1b1b1e; }
+.code div { display: flex; justify-content: space-between; align-items: center; color: var(--quiet); font-size: 11px; }
+.code pre { margin-top: 4px; overflow: auto; }
+.under { display: flex; align-items: center; gap: 8px; color: var(--quiet); font-size: 11.5px; }
+.under .plain { padding: 2px 6px; }
+.sources { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 2px 6px 0; color: var(--quiet); font-size: 11.5px; }
+.working, .notice { display: flex; align-items: center; gap: 7px; color: var(--quiet); }
+.notice { color: var(--orange); user-select: text; }
+form { flex: none; padding: 12px; display: flex; align-items: flex-end; gap: 8px; }
+textarea { flex: 1; resize: none; border: 0; border-radius: 14px; padding: 10px 12px; background: #ffffff14; line-height: 20px; max-height: 142px; }
+textarea:focus { outline: 1px solid var(--accent); }
+textarea::placeholder { color: var(--faint); }
+form .button { height: 40px; }
+[hidden] { display: none !important; }
